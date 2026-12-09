@@ -36,7 +36,6 @@ namespace hyprdeck {
 
       private:
         void          openOn(const PHLMONITOR& monitor);
-        void          setPointerLocked(const PHLMONITOR& monitor, bool locked);
         void          handleRenderStage(const Event::SRenderStageEvent& event);
         void          handleStateChanged();
         void          handleMonitorRemoved(const PHLMONITOR& monitor);

@@ -97,26 +97,8 @@ namespace hyprdeck {
         activePlugin()->workspacePreviewRenderer().renderExternalOverlays(monitor, hostSnapshot);
     }
 
-    void COverviewRenderer::renderCursorOverlay(const PHLMONITOR& monitor) {
-        auto& renderServices = activePlugin()->renderServices();
-        renderServices.updateCursorCache();
-
-        const auto& renderCache = renderServices.cache();
-        const auto  pos         = activePlugin()->hyprland().pointerPosition() - monitor->m_position - renderCache.cursorHotspot;
-
-        if (!renderCache.cursorTexture || !renderCache.cursorTexture->ok()) {
-            const auto pointer = (activePlugin()->hyprland().pointerPosition() - monitor->m_position) * monitor->m_scale;
-            activePlugin()->renderServices().addRect(CBox{pointer.x, pointer.y, 4, 20}, colors::fallbackCursor());
-            activePlugin()->renderServices().addRect(CBox{pointer.x, pointer.y, 14, 4}, colors::fallbackCursor());
-            return;
-        }
-
-        activePlugin()->renderServices().addTexture(renderCache.cursorTexture, CBox{pos * monitor->m_scale, renderCache.cursorSize * monitor->m_scale});
-    }
-
     void COverviewRenderer::clearCache() {
         activePlugin()->renderServices().clearTextTextureCache();
-        activePlugin()->renderServices().clearCursorCache();
     }
 
 } // namespace hyprdeck

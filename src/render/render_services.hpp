@@ -18,9 +18,6 @@ namespace hyprdeck {
 
     struct SRenderCache {
         std::unordered_map<std::string, SP<Render::ITexture>> labelTextures;
-        SP<Render::ITexture>                                  cursorTexture;
-        Vector2D                                              cursorHotspot = {};
-        Vector2D                                              cursorSize    = {18, 24};
     };
 
     class CRenderServices {
@@ -31,18 +28,14 @@ namespace hyprdeck {
         void                 pushOpacity(float opacity);
         void                 popOpacity();
         SP<Render::ITexture> textTexture(std::string_view scope, const std::string& text, const CHyprColor& color, int fontSize, int weight,
-                                          ETextCacheMode cacheMode = ETextCacheMode::PERSISTENT);
+                                         ETextCacheMode cacheMode = ETextCacheMode::PERSISTENT);
         void                 clearTextTextureCache();
         void                 clearTextTextureCache(std::string_view scope);
-        void                 updateCursorCache();
-        void                 clearCursorCache();
-
-        const SRenderCache& cache() const;
 
       private:
-        float effectiveOpacity() const;
+        float              effectiveOpacity() const;
 
-        SRenderCache m_cache;
+        SRenderCache       m_cache;
         std::vector<float> m_opacityStack;
     };
 

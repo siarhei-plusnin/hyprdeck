@@ -17,6 +17,10 @@
 
 class CEventLoopTimer;
 
+namespace Render {
+    class CRenderContext;
+}
+
 namespace hyprdeck {
 
     class CHyprlandFacade {
@@ -29,19 +33,10 @@ namespace hyprdeck {
 
         void                          damageMonitor(const PHLMONITOR& monitor) const;
         void                          scheduleAnimationFrame(const PHLMONITOR& monitor) const;
-        void                          setCursorHidden(bool hidden) const;
-
-        void                          lockSoftwarePointer(const PHLMONITOR& monitor) const;
-        void                          unlockSoftwarePointer(const PHLMONITOR& monitor) const;
-        bool                          softwarePointerLockedFor(const PHLMONITOR& monitor) const;
-        void                          damageCursor(const PHLMONITOR& monitor) const;
+        void                          renderSoftwareCursor(Render::CRenderContext& context, const PHLMONITOR& monitor) const;
         void                          refreshPointerFocus() const;
 
         Vector2D                      mouseCoords() const;
-        Vector2D                      pointerPosition() const;
-        SP<Render::ITexture>          currentCursorTexture() const;
-        Vector2D                      currentCursorHotspot() const;
-        Vector2D                      cursorSizeLogical() const;
 
         const std::vector<PHLWINDOW>& windows() const;
         std::vector<PHLWORKSPACE>     workspacesCopy() const;

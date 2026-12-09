@@ -34,7 +34,7 @@
 - `textinput_repeat.*` owns shared text input key-repeat timers used by modal text inputs.
 - `ui.*` owns render-pass primitives and shared text texture rendering/cache behavior.
 - `workspaces.*` filters normal numeric workspaces and visible global special workspaces, and owns the runtime special-row order.
-- `rendering.*` draws workspace previews, cursor overlay, and labels; it builds per-render window/layer snapshots before drawing cards, and prompt drawing is delegated to `naming.*`.
+- `rendering.*` draws workspace previews and labels; it builds per-render window/layer snapshots before drawing cards, and prompt drawing is delegated to `naming.*`. The overview cursor is delegated to Hyprland's pointer manager: hardware cursors are used when available, otherwise `renderSoftwareCursorsFor()` draws the fallback at `RENDER_LAST_MOMENT`.
 
 ## Behavior Gotchas
 - When adding, removing, renaming, or changing defaults/accepted values for plugin config options, update `README.md` in the same change.

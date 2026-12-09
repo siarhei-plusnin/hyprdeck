@@ -131,7 +131,6 @@ namespace hyprdeck {
         m_animations.reset();
         m_hooks.reset();
         m_renderServices.clearTextTextureCache();
-        m_renderServices.clearCursorCache();
 
         if (m_handle) {
             HyprlandAPI::removeDispatcher(m_handle, "hyprdeck:toggle");

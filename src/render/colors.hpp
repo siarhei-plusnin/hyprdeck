@@ -116,8 +116,4 @@ namespace hyprdeck::colors {
         return whiteOverlay(0.025F);
     }
 
-    inline CHyprColor fallbackCursor() {
-        return whiteOverlay(0.95F);
-    }
-
 } // namespace hyprdeck::colors

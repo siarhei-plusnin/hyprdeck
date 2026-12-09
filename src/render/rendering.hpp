@@ -7,7 +7,6 @@ namespace hyprdeck {
     class COverviewRenderer {
       public:
         void renderOverview(const PHLMONITOR& monitor);
-        void renderCursorOverlay(const PHLMONITOR& monitor);
         void clearCache();
     };
 

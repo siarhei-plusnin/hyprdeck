@@ -84,28 +84,18 @@ namespace hyprdeck {
             monitor->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_ANIMATION);
     }
 
-    void CHyprlandFacade::setCursorHidden(const bool hidden) const {
-        if (g_pHyprRenderer)
-            g_pHyprRenderer->setCursorHidden(hidden);
-    }
+    void CHyprlandFacade::renderSoftwareCursor(Render::CRenderContext& context, const PHLMONITOR& monitor) const {
+        if (!Pointer::mgr() || !monitor || !g_pHyprRenderer || !g_pHyprRenderer->shouldRenderCursor())
+            return;
 
-    void CHyprlandFacade::lockSoftwarePointer(const PHLMONITOR& monitor) const {
-        if (Pointer::mgr() && monitor)
-            Pointer::mgr()->lockSoftwareForMonitor(monitor);
-    }
+        if (Pointer::mgr()->hasVisibleHWCursor(monitor))
+            return;
 
-    void CHyprlandFacade::unlockSoftwarePointer(const PHLMONITOR& monitor) const {
-        if (Pointer::mgr() && monitor)
-            Pointer::mgr()->unlockSoftwareForMonitor(monitor);
-    }
-
-    bool CHyprlandFacade::softwarePointerLockedFor(const PHLMONITOR& monitor) const {
-        return Pointer::mgr() && monitor && Pointer::mgr()->softwareLockedFor(monitor);
-    }
-
-    void CHyprlandFacade::damageCursor(const PHLMONITOR& monitor) const {
-        if (Pointer::mgr() && monitor)
-            Pointer::mgr()->damageCursor(monitor);
+        // Hyprland already sent a frame during its own cursor pass; avoid a duplicate feedback frame.
+        const bool blockedSurfaceFeedback = context.m_blockSurfaceFeedback;
+        context.m_blockSurfaceFeedback    = true;
+        Pointer::mgr()->renderSoftwareCursorsFor(context, monitor, Time::steadyNow(), context.m_data.damage);
+        context.m_blockSurfaceFeedback = blockedSurfaceFeedback;
     }
 
     void CHyprlandFacade::refreshPointerFocus() const {
@@ -115,22 +105,6 @@ namespace hyprdeck {
 
     Vector2D CHyprlandFacade::mouseCoords() const {
         return g_pInputManager ? g_pInputManager->getMouseCoordsInternal() : Vector2D{};
-    }
-
-    Vector2D CHyprlandFacade::pointerPosition() const {
-        return Pointer::mgr() ? Pointer::mgr()->position() : Vector2D{};
-    }
-
-    SP<Render::ITexture> CHyprlandFacade::currentCursorTexture() const {
-        return Pointer::mgr() ? Pointer::mgr()->getCurrentCursorTexture() : nullptr;
-    }
-
-    Vector2D CHyprlandFacade::currentCursorHotspot() const {
-        return Pointer::mgr() ? Pointer::mgr()->currentCursorImage().hotspot : Vector2D{};
-    }
-
-    Vector2D CHyprlandFacade::cursorSizeLogical() const {
-        return Pointer::mgr() ? Pointer::mgr()->cursorSizeLogical() : Vector2D{};
     }
 
     const std::vector<PHLWINDOW>& CHyprlandFacade::windows() const {
@@ -174,8 +148,8 @@ namespace hyprdeck {
             return true;
 
         const State::Workspace::SWorkspaceIdentity oldIdentity{workspace->id(), workspace->addressableName(), workspace->type()};
-        auto                                      newAddress = address;
-        auto                                      newName    = address;
+        auto                                       newAddress = address;
+        auto                                       newName    = address;
 
         // Hyprland 0.57's rename() rejects specials. These getters reference mutable CHLWorkspace strings.
         // Update both names in place so the workspace, layout tree, targets, groups, and focus remain intact.

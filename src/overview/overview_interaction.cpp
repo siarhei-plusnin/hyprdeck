@@ -27,8 +27,6 @@ namespace hyprdeck {
 
         const auto renderPos = (position - monitor->m_position) * monitor->m_scale;
 
-        activePlugin()->hyprland().damageCursor(monitor);
-
         if (!interaction.dragging)
             return;
 

@@ -72,14 +72,13 @@ namespace hyprdeck {
     };
 
     struct SSessionState {
-        bool      active               = false;
-        bool      rendering            = false;
-        bool      closing              = false;
-        bool      zoomInitialized      = false;
-        MONITORID hostMonitorID        = MONITOR_INVALID;
-        MONITORID selectedMonitorID    = MONITOR_INVALID;
-        MONITORID pointerLockMonitorID = MONITOR_INVALID;
-        double    zoom                 = DEFAULT_ZOOM;
+        bool      active            = false;
+        bool      rendering         = false;
+        bool      closing           = false;
+        bool      zoomInitialized   = false;
+        MONITORID hostMonitorID     = MONITOR_INVALID;
+        MONITORID selectedMonitorID = MONITOR_INVALID;
+        double    zoom              = DEFAULT_ZOOM;
     };
 
     struct SInteractionState {

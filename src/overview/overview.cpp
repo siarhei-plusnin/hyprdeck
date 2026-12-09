@@ -75,37 +75,12 @@ namespace hyprdeck {
         activePlugin()->hyprland().damageMonitor(hostMonitor());
     }
 
-    void COverviewController::setPointerLocked(const PHLMONITOR& monitor, const bool locked) {
-        if (locked) {
-            if (!monitor)
-                return;
-            if (m_session.pointerLockMonitorID == monitor->m_id && activePlugin()->hyprland().softwarePointerLockedFor(monitor))
-                return;
-
-            if (m_session.pointerLockMonitorID != MONITOR_INVALID)
-                setPointerLocked(activePlugin()->hyprland().monitorFromID(m_session.pointerLockMonitorID), false);
-
-            activePlugin()->hyprland().lockSoftwarePointer(monitor);
-            m_session.pointerLockMonitorID = monitor->m_id;
-            return;
-        }
-
-        if (m_session.pointerLockMonitorID == MONITOR_INVALID)
-            return;
-
-        const auto lockedMonitor = monitor && monitor->m_id == m_session.pointerLockMonitorID ? monitor : activePlugin()->hyprland().monitorFromID(m_session.pointerLockMonitorID);
-        if (lockedMonitor)
-            activePlugin()->hyprland().unlockSoftwarePointer(lockedMonitor);
-        m_session.pointerLockMonitorID = MONITOR_INVALID;
-    }
-
     void COverviewController::finishClose(const PHLMONITOR& monitor) {
-        m_session.active               = false;
-        m_session.rendering            = false;
-        m_session.closing              = false;
-        m_session.hostMonitorID        = MONITOR_INVALID;
-        m_session.selectedMonitorID    = MONITOR_INVALID;
-        m_session.pointerLockMonitorID = MONITOR_INVALID;
+        m_session.active            = false;
+        m_session.rendering         = false;
+        m_session.closing           = false;
+        m_session.hostMonitorID     = MONITOR_INVALID;
+        m_session.selectedMonitorID = MONITOR_INVALID;
         activePlugin()->layout().clearCards();
         activePlugin()->layout().invalidate();
         resetSelectionState();
@@ -118,8 +93,7 @@ namespace hyprdeck {
         if (!m_session.active || !m_session.rendering)
             return false;
 
-        // Stop intercepting Hyprland's focus-induced pointer update, but keep the
-        // host software cursor locked until the output handoff is complete.
+        // Stop intercepting Hyprland's focus-induced pointer update so navigation can complete.
         m_session.active = false;
         resetInteractionState();
         return true;
@@ -136,9 +110,6 @@ namespace hyprdeck {
         resetInteractionState();
 
         if (monitor) {
-            // Restore while still software-locked so the backend cannot start a nested cursor render.
-            activePlugin()->hyprland().setCursorHidden(false);
-            setPointerLocked(monitor, false);
             activePlugin()->hyprland().damageMonitor(monitor);
             activePlugin()->hyprland().scheduleAnimationFrame(monitor);
         }
@@ -179,9 +150,6 @@ namespace hyprdeck {
                                                        activePlugin()->workspaces().activeSpecialWorkspaceID(monitor));
         resetInteractionState();
         activePlugin()->layout().invalidate();
-
-        setPointerLocked(monitor, true);
-        activePlugin()->hyprland().setCursorHidden(false);
 
         activePlugin()->layout().recalculateCards(monitor);
         activePlugin()->animations().startOverviewOpen(monitor);
@@ -249,8 +217,6 @@ namespace hyprdeck {
             return;
 
         if (monitor->m_id == m_session.hostMonitorID) {
-            activePlugin()->hyprland().setCursorHidden(false);
-            setPointerLocked(monitor, false);
             resetInteractionState();
             activePlugin()->animations().reset();
             finishClose(monitor);
@@ -269,7 +235,7 @@ namespace hyprdeck {
     }
 
     void COverviewController::handleRenderStage(const Event::SRenderStageEvent& event) {
-        if (!m_session.rendering || event.stage != RENDER_LAST_MOMENT)
+        if (!m_session.rendering || event.stage != RENDER_LAST_MOMENT || !event.context)
             return;
 
         const auto renderMonitor = event.monitor;
@@ -286,7 +252,7 @@ namespace hyprdeck {
         activePlugin()->animations().update(renderMonitor);
         activePlugin()->renderer().renderOverview(renderMonitor);
         if (m_session.active)
-            activePlugin()->renderer().renderCursorOverlay(renderMonitor);
+            activePlugin()->hyprland().renderSoftwareCursor(event.context->get(), renderMonitor);
 
         if (m_session.closing && !activePlugin()->animations().overviewAnimating()) {
             finishClose(renderMonitor);

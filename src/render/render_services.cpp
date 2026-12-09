@@ -80,27 +80,4 @@ namespace hyprdeck {
         std::erase_if(m_cache.labelTextures, [&](const auto& entry) { return entry.first.starts_with(prefix); });
     }
 
-    void CRenderServices::updateCursorCache() {
-        const auto texture = activePlugin()->hyprland().currentCursorTexture();
-        if (!texture || !texture->ok())
-            return;
-
-        const auto hotspot = activePlugin()->hyprland().currentCursorHotspot();
-        const auto size    = activePlugin()->hyprland().cursorSizeLogical();
-        if (size.x <= 0 || size.y <= 0)
-            return;
-
-        m_cache.cursorTexture = texture;
-        m_cache.cursorHotspot = hotspot;
-        m_cache.cursorSize    = size;
-    }
-
-    void CRenderServices::clearCursorCache() {
-        m_cache.cursorTexture.reset();
-    }
-
-    const SRenderCache& CRenderServices::cache() const {
-        return m_cache;
-    }
-
 } // namespace hyprdeck
