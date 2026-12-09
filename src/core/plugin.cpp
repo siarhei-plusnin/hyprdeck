@@ -96,16 +96,6 @@ namespace hyprdeck {
             Config::Values::makeConfigValue<Config::Values::CStringValue>("plugin:hyprdeck:shortcuts_footer", "Keyboard shortcuts footer visibility: full, hint, or none", "full"));
         HyprlandAPI::addConfigValueV2(
             m_handle, Config::Values::makeConfigValue<Config::Values::CStringValue>("plugin:hyprdeck:output_colors", "Comma-separated output-name to #RRGGBB color mappings", ""));
-        HyprlandAPI::addConfigValueV2(m_handle,
-                                      Config::Values::makeConfigValue<Config::Values::CStringValue>(
-                                          "plugin:hyprdeck:blocking_overlays", "Comma-separated case-insensitive overlay name substrings that block hyprdeck input", ""));
-        HyprlandAPI::addConfigValueV2(
-            m_handle,
-            Config::Values::makeConfigValue<Config::Values::CStringValue>(
-                "plugin:hyprdeck:non_blocking_overlays", "Comma-separated case-insensitive overlay name substrings rendered over hyprdeck without blocking input", ""));
-        HyprlandAPI::addConfigValueV2(m_handle,
-                                      Config::Values::makeConfigValue<Config::Values::CStringValue>(
-                                          "plugin:hyprdeck:display_capture_overlays", "Comma-separated case-insensitive capture overlay names hidden under hyprdeck", ""));
     }
 
     void CHyprdeckPlugin::init() {

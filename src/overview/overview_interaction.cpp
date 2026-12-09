@@ -20,7 +20,7 @@ namespace hyprdeck {
 
     void COverviewPointerController::handleMouseMove(Vector2D position, Event::SCallbackInfo& info, const PHLMONITOR& monitor) {
         auto& interaction = m_state;
-        if (!interaction.dragging && activePlugin()->overlays().pointerOverNotificationOverlay(monitor))
+        if (!interaction.dragging && activePlugin()->overlays().pointerOverOverlay(monitor))
             return;
 
         info.cancelled = true;
@@ -43,7 +43,7 @@ namespace hyprdeck {
 
     void COverviewPointerController::handleMouseButton(IPointer::SButtonEvent event, Event::SCallbackInfo& info, const PHLMONITOR& monitor) {
         auto& interaction = m_state;
-        if (!interaction.dragging && activePlugin()->overlays().pointerOverNotificationOverlay(monitor))
+        if (!interaction.dragging && activePlugin()->overlays().pointerOverOverlay(monitor))
             return;
 
         if (event.button == BTN_RIGHT) {
@@ -103,7 +103,7 @@ namespace hyprdeck {
     }
 
     void COverviewPointerController::handleMouseAxis(IPointer::SAxisEvent event, Event::SCallbackInfo& info, const PHLMONITOR& monitor) {
-        if (activePlugin()->overlays().pointerOverNotificationOverlay(monitor))
+        if (activePlugin()->overlays().pointerOverOverlay(monitor))
             return;
 
         info.cancelled = true;

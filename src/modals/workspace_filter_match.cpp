@@ -1,6 +1,5 @@
 #include "workspace_filter_match.hpp"
 
-#include "overlays.hpp"
 #include "strings.hpp"
 #include "plugin.hpp"
 #include "workspace_filter.hpp"
@@ -18,8 +17,7 @@ namespace hyprdeck {
     namespace {
 
         bool windowReadyForFilter(const PHLWINDOW& window) {
-            if (!window || !window->mapped() || window->isHidden() || static_cast<bool>(window->m_state & Desktop::View::WINDOW_STATE_PINNED) ||
-                activePlugin()->overlays().windowIsExternalOverlay(window))
+            if (!window || !window->mapped() || window->isHidden() || static_cast<bool>(window->m_state & Desktop::View::WINDOW_STATE_PINNED))
                 return false;
 
             return true;

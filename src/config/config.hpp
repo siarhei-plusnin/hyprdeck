@@ -20,18 +20,15 @@ namespace hyprdeck {
 
     class CConfigStore {
       public:
-        std::vector<std::string>        specialWorkspaceNames();
-        Config::INTEGER                 minimumNumberedWorkspaces();
-        Config::INTEGER                 numberedWorkspacesAfterLast();
-        double                          defaultZoom();
-        bool                            animationsEnabled();
-        bool                            activeWorkspaceBackground();
-        std::string                     fontFamily();
-        EShortcutsFooterMode            shortcutsFooterMode();
-        CHyprColor                      outputColor(std::string_view outputName);
-        const std::vector<std::string>& blockingOverlayNames();
-        const std::vector<std::string>& nonBlockingOverlayNames();
-        const std::vector<std::string>& displayCaptureOverlayNames();
+        std::vector<std::string> specialWorkspaceNames();
+        Config::INTEGER          minimumNumberedWorkspaces();
+        Config::INTEGER          numberedWorkspacesAfterLast();
+        double                   defaultZoom();
+        bool                     animationsEnabled();
+        bool                     activeWorkspaceBackground();
+        std::string              fontFamily();
+        EShortcutsFooterMode     shortcutsFooterMode();
+        CHyprColor               outputColor(std::string_view outputName);
 
         struct SNameCache {
             std::string              raw;
@@ -53,14 +50,8 @@ namespace hyprdeck {
         std::optional<CConfigValue<std::string>>     m_fontFamily;
         std::optional<CConfigValue<std::string>>     m_shortcutsFooterMode;
         std::optional<CConfigValue<std::string>>     m_outputColors;
-        std::optional<CConfigValue<std::string>>     m_blockingOverlays;
-        std::optional<CConfigValue<std::string>>     m_nonBlockingOverlays;
-        std::optional<CConfigValue<std::string>>     m_displayCaptureOverlays;
         SNameCache                                   m_namedSpecialWorkspaceCache;
         SOutputColorCache                            m_outputColorCache;
-        SNameCache                                   m_blockingOverlayCache;
-        SNameCache                                   m_nonBlockingOverlayCache;
-        SNameCache                                   m_displayCaptureOverlayCache;
     };
 
 } // namespace hyprdeck

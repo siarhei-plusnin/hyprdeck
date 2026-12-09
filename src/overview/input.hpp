@@ -29,7 +29,6 @@ namespace hyprdeck {
       private:
         PHLMONITOR activeHostMonitor() const;
         PHLMONITOR activeSelectedMonitor() const;
-        bool       inputBlockedByExternalOverlay(const PHLMONITOR& monitor) const;
 
         void       handleMouseMove(Vector2D position, Event::SCallbackInfo& info);
         void       handleMouseButton(IPointer::SButtonEvent event, Event::SCallbackInfo& info);

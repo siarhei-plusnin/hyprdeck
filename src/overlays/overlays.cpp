@@ -1,87 +1,70 @@
 #include "overlays.hpp"
 
-#include "config.hpp"
 #include "plugin.hpp"
-#include "strings.hpp"
 
+#include <desktop/state/FocusState.hpp>
+#include <desktop/state/ViewState.hpp>
 #include <desktop/view/LayerSurface.hpp>
-#include <desktop/view/window/Window.hpp>
+#include <desktop/view/Popup.hpp>
+#include <desktop/view/WLSurface.hpp>
 #include <output/Monitor.hpp>
-#include <managers/input/InputManager.hpp>
-
-#include <array>
-#include <string>
-#include <string_view>
-#include <vector>
+#include <protocols/LayerShell.hpp>
 
 namespace hyprdeck {
     namespace {
 
-        template <size_t SIZE>
-        bool namespaceMatches(std::string_view value, const std::array<std::string_view, SIZE>& builtInNames, const std::vector<std::string>& configuredNames) {
-            return strings::containsAnyLowered(value, builtInNames, configuredNames);
+        bool layerIsTopOrAbove(const PHLLS& layer) {
+            return layer && layer->m_layer >= ZWLR_LAYER_SHELL_V1_LAYER_TOP;
         }
 
-        bool layerReadyForDetection(const PHLLS& layer) {
-            return layer && layer->mapped();
-        }
-
-        bool windowReadyForDetection(const PHLWINDOW& window) {
-            return window && window->mapped() && !window->isHidden();
-        }
-
-        bool layerVisibleOnMonitor(const PHLLS& layer, const PHLMONITOR& monitor) {
-            if (!layerReadyForDetection(layer))
+        // Overlay-layer surfaces are transient UI (launchers, notifications, OSDs).
+        // Top-layer surfaces are desktop chrome (bars, docks) unless they grab the
+        // keyboard, which is what launchers preferring the top layer do.
+        bool layerShownAsOverlay(const PHLLS& layer) {
+            if (!layerIsTopOrAbove(layer))
                 return false;
 
-            const auto layerMonitor = layer->m_monitor.lock();
-            return layerMonitor && layerMonitor->m_id == monitor->m_id;
+            return layer->m_layer == ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY || layer->m_keyboardInteractivity == ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE;
         }
 
-        bool windowVisibleOnMonitor(const PHLWINDOW& window, const PHLMONITOR& monitor) {
-            if (!windowReadyForDetection(window))
+        bool layerHasKeyboardFocus(const PHLLS& layer) {
+            if (!layer)
                 return false;
 
-            const auto windowMonitor = window->m_monitor.lock();
-            return windowMonitor && windowMonitor->m_id == monitor->m_id;
-        }
+            const auto focusedSurface = Desktop::focusState() ? Desktop::focusState()->surface() : nullptr;
+            if (!focusedSurface)
+                return false;
 
-        bool namespaceMatchesInputOverlay(std::string_view value) {
-            static constexpr std::array<std::string_view, 10> BUILT_IN_NAMES = {"rofi", "slurp", "selection", "wofi", "fuzzel", "bemenu", "tofi", "walker", "anyrun", "sherlock"};
-            return namespaceMatches(value, BUILT_IN_NAMES, activePlugin()->config().blockingOverlayNames());
-        }
+            const auto focused = Desktop::View::CWLSurface::fromResource(focusedSurface);
+            const auto view    = focused ? focused->view() : nullptr;
+            if (!view)
+                return false;
 
-        bool namespaceMatchesNotificationOverlay(std::string_view value) {
-            static constexpr std::array<std::string_view, 8> BUILT_IN_NAMES = {"dunst", "mako", "swaync", "fnott", "notification", "notify", "toast", "wired"};
-            return namespaceMatches(value, BUILT_IN_NAMES, activePlugin()->config().nonBlockingOverlayNames());
-        }
+            if (const auto focusedLayer = Desktop::View::CLayerSurface::fromView(view); focusedLayer)
+                return focusedLayer == layer;
 
-        bool namespaceMatchesHiddenCaptureOverlay(std::string_view value) {
-            static constexpr std::array<std::string_view, 2> BUILT_IN_NAMES = {"still", "grim"};
-            return namespaceMatches(value, BUILT_IN_NAMES, activePlugin()->config().displayCaptureOverlayNames());
-        }
+            if (const auto focusedPopup = Desktop::View::CPopup::fromView(view); focusedPopup)
+                return focusedPopup->layerOwner() == layer;
 
-        bool layerIsNotificationOverlay(const PHLLS& layer) {
-            return layer && namespaceMatchesNotificationOverlay(layer->m_namespace);
-        }
-
-        bool windowIsNotificationOverlay(const PHLWINDOW& window) {
-            return window && (namespaceMatchesNotificationOverlay(window->metadata().appID()) || namespaceMatchesNotificationOverlay(window->metadata().initialAppID()));
+            return false;
         }
 
         bool layerBlocksOverviewInput(const PHLLS& layer) {
-            return layer && (namespaceMatchesInputOverlay(layer->m_namespace) || (layer->m_keyboardInteractivity != 0 && !layerIsNotificationOverlay(layer)));
+            if (!layerShownAsOverlay(layer))
+                return false;
+
+            switch (layer->m_keyboardInteractivity) {
+                case ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE: return true;
+                case ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND: return layerHasKeyboardFocus(layer);
+                default: return false;
+            }
         }
 
-        bool windowBlocksOverviewInput(const PHLWINDOW& window) {
-            return window && (namespaceMatchesInputOverlay(window->metadata().appID()) || namespaceMatchesInputOverlay(window->metadata().initialAppID()));
-        }
-
-        bool externalOverlayLayerActive(const PHLMONITOR& monitor) {
+        bool anyOverlayBlocksInput(const PHLMONITOR& monitor) {
             for (const auto& layerRefs : monitor->m_layerSurfaceLayers) {
                 for (const auto& layerRef : layerRefs) {
                     const auto layer = layerRef.lock();
-                    if (!layerReadyForDetection(layer))
+                    if (!layer || !layer->mapped())
                         continue;
 
                     if (layerBlocksOverviewInput(layer))
@@ -92,70 +75,36 @@ namespace hyprdeck {
             return false;
         }
 
-        bool boxContainsPointer(const CBox& box) {
-            return box.containsPoint(activePlugin()->hyprland().mouseCoords());
-        }
-
-        bool pointerOverLayer(const PHLLS& layer, const PHLMONITOR& monitor) {
-            if (!layerVisibleOnMonitor(layer, monitor))
-                return false;
-
-            return boxContainsPointer(layer->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT));
-        }
-
-        bool pointerOverWindow(const PHLWINDOW& window, const PHLMONITOR& monitor) {
-            if (!windowVisibleOnMonitor(window, monitor))
-                return false;
-
-            return boxContainsPointer(window->getWindowMainSurfaceBox());
-        }
-
     } // namespace
 
-    bool COverlayPolicy::layerIsExternalOverlay(const PHLLS& layer) const {
-        return layer &&
-            (layer->m_keyboardInteractivity != 0 || namespaceMatchesInputOverlay(layer->m_namespace) || namespaceMatchesNotificationOverlay(layer->m_namespace) ||
-             namespaceMatchesHiddenCaptureOverlay(layer->m_namespace));
+    bool COverlayPolicy::layerShouldRenderAsOverlay(const PHLLS& layer) const {
+        return layerShownAsOverlay(layer);
     }
 
-    bool COverlayPolicy::layerShouldRenderOverOverview(const PHLLS& layer) const {
-        if (!layer || !layerIsExternalOverlay(layer))
+    bool COverlayPolicy::overlayBlocksOverviewInput(const PHLMONITOR& monitor) const {
+        return anyOverlayBlocksInput(monitor);
+    }
+
+    bool COverlayPolicy::pointerOverOverlay(const PHLMONITOR& monitor) const {
+        if (!monitor || !Desktop::viewState())
             return false;
 
-        return !namespaceMatchesHiddenCaptureOverlay(layer->m_namespace);
-    }
+        const auto coords = activePlugin()->hyprland().mouseCoords();
+        Vector2D   surfaceCoords;
+        PHLLS      layerFound;
 
-    bool COverlayPolicy::windowIsExternalOverlay(const PHLWINDOW& window) const {
-        return window &&
-            (namespaceMatchesInputOverlay(window->metadata().appID()) || namespaceMatchesInputOverlay(window->metadata().initialAppID()) ||
-             namespaceMatchesNotificationOverlay(window->metadata().appID()) || namespaceMatchesNotificationOverlay(window->metadata().initialAppID()));
-    }
+        const auto hitTest = Desktop::viewState()->hitTest();
 
-    bool COverlayPolicy::externalOverlayActive(const PHLMONITOR& monitor) const {
-        if (externalOverlayLayerActive(monitor))
+        if (const auto surface = hitTest.layerPopupSurfaceAt(coords, monitor, &surfaceCoords, &layerFound); surface && layerShownAsOverlay(layerFound))
             return true;
 
-        for (const auto& window : activePlugin()->hyprland().windows()) {
-            if (windowVisibleOnMonitor(window, monitor) && windowBlocksOverviewInput(window))
-                return true;
-        }
+        if (const auto surface = hitTest.layerSurfaceAt(coords, &monitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY], &surfaceCoords, &layerFound);
+            surface && layerShownAsOverlay(layerFound))
+            return true;
 
-        return false;
-    }
-
-    bool COverlayPolicy::pointerOverNotificationOverlay(const PHLMONITOR& monitor) const {
-        for (const auto& layerRefs : monitor->m_layerSurfaceLayers) {
-            for (const auto& layerRef : layerRefs) {
-                const auto layer = layerRef.lock();
-                if (layerIsNotificationOverlay(layer) && pointerOverLayer(layer, monitor))
-                    return true;
-            }
-        }
-
-        for (const auto& window : activePlugin()->hyprland().windows()) {
-            if (windowIsNotificationOverlay(window) && pointerOverWindow(window, monitor))
-                return true;
-        }
+        if (const auto surface = hitTest.layerSurfaceAt(coords, &monitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_TOP], &surfaceCoords, &layerFound);
+            surface && layerShownAsOverlay(layerFound))
+            return true;
 
         return false;
     }

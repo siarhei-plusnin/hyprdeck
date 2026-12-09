@@ -94,7 +94,7 @@ namespace hyprdeck {
         activePlugin()->shortcuts().renderMenu(monitor);
         renderServices.popOpacity();
 
-        activePlugin()->workspacePreviewRenderer().renderExternalOverlays(monitor, hostSnapshot);
+        activePlugin()->workspacePreviewRenderer().renderOverlayLayers(monitor, hostSnapshot);
     }
 
     void COverviewRenderer::clearCache() {

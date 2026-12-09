@@ -21,9 +21,6 @@ if hl.plugin.hyprdeck then
                 font_family = "JetBrainsMono Nerd Font",
                 shortcuts_footer = "hint",
                 output_colors = "DP-1:#73a7ff, HDMI-A-1:#f08c46",
-                blocking_overlays = "rofi, wofi, fuzzel",
-                non_blocking_overlays = "dunst, mako, notifications",
-                display_capture_overlays = "grim, slurp",
             },
         },
     })
@@ -39,6 +36,8 @@ end
 Set `animations = false` to disable hyprdeck's overview animations while keeping Hyprland's global animation config unchanged.
 
 `output_colors` accepts comma-separated `OUTPUT:#RRGGBB` mappings. Outputs without a configured color receive a deterministic rainbow color based on their name.
+
+Layer-shell `overlay` surfaces and `top` surfaces that request exclusive keyboard input are drawn above the overview while it is open. Other `top` and `bottom` layer surfaces, such as bars and docks, are not drawn above the overview; they remain part of the workspace previews.
 
 ## Multiple Outputs
 
@@ -72,4 +71,4 @@ hyprdeck reads Hyprland animation leaves directly for enabled state and interpol
 | Closing special card opacity | `specialWorkspaceOut` |
 | Zoom changes | `workspacesIn` |
 
-Comma-separated workspace names are trimmed, de-duplicated, and may include or omit a leading `special:` prefix. Overlay lists are comma-separated case-insensitive namespace/class substrings; `$VAR` and `${VAR}` expansion is supported there.
+Comma-separated workspace names are trimmed, de-duplicated, and may include or omit a leading `special:` prefix.

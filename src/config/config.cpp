@@ -1,7 +1,6 @@
 #include "config.hpp"
 
 #include "constants.hpp"
-#include "env.hpp"
 #include "colors.hpp"
 #include "strings.hpp"
 
@@ -13,25 +12,18 @@
 namespace hyprdeck {
     namespace {
 
-        const std::vector<std::string>& configuredCommaSeparatedNames(const std::string& rawConfig, CConfigStore::SNameCache& cache, const bool stripSpecialPrefix,
-                                                                      const bool normalizeLower, const bool expandEnv) {
+        const std::vector<std::string>& configuredWorkspaceNames(const std::string& rawConfig, CConfigStore::SNameCache& cache) {
             if (rawConfig == cache.raw)
                 return cache.names;
 
             std::vector<std::string> names;
-            const auto               expandedConfig = expandEnv ? env::expandVariables(rawConfig) : rawConfig;
-            std::string_view         raw            = expandedConfig;
+            std::string_view         raw = rawConfig;
 
             while (!raw.empty()) {
                 const auto  comma = raw.find(',');
 
                 std::string name = strings::trim(raw.substr(0, comma));
-                if (stripSpecialPrefix)
-                    name = strings::stripPrefix(name, "special:");
-
-                name = strings::trim(name);
-                if (normalizeLower)
-                    name = strings::lower(name);
+                name             = strings::trim(strings::stripPrefix(name, "special:"));
 
                 if (!name.empty() && std::ranges::find(names, name) == names.end())
                     names.push_back(name);
@@ -59,7 +51,7 @@ namespace hyprdeck {
 
     std::vector<std::string> CConfigStore::specialWorkspaceNames() {
         auto& value = configValue(m_namedSpecialWorkspaces, "plugin:hyprdeck:named_special_workspaces");
-        return configuredCommaSeparatedNames(*value, m_namedSpecialWorkspaceCache, true, false, false);
+        return configuredWorkspaceNames(*value, m_namedSpecialWorkspaceCache);
     }
 
     Config::INTEGER CConfigStore::minimumNumberedWorkspaces() {
@@ -143,21 +135,6 @@ namespace hyprdeck {
 
         const auto configured = std::ranges::find_if(m_outputColorCache.colors, [outputName](const auto& entry) { return entry.first == outputName; });
         return configured == m_outputColorCache.colors.end() ? colors::automaticOutputColor(outputName) : colors::rgb(configured->second);
-    }
-
-    const std::vector<std::string>& CConfigStore::blockingOverlayNames() {
-        auto& value = configValue(m_blockingOverlays, "plugin:hyprdeck:blocking_overlays");
-        return configuredCommaSeparatedNames(*value, m_blockingOverlayCache, false, true, true);
-    }
-
-    const std::vector<std::string>& CConfigStore::nonBlockingOverlayNames() {
-        auto& value = configValue(m_nonBlockingOverlays, "plugin:hyprdeck:non_blocking_overlays");
-        return configuredCommaSeparatedNames(*value, m_nonBlockingOverlayCache, false, true, true);
-    }
-
-    const std::vector<std::string>& CConfigStore::displayCaptureOverlayNames() {
-        auto& value = configValue(m_displayCaptureOverlays, "plugin:hyprdeck:display_capture_overlays");
-        return configuredCommaSeparatedNames(*value, m_displayCaptureOverlayCache, false, true, true);
     }
 
 } // namespace hyprdeck

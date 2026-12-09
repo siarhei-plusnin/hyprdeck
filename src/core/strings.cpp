@@ -42,20 +42,4 @@ namespace hyprdeck::strings {
         return containsLowered(value, lower(query));
     }
 
-    bool containsAnyLowered(std::string_view value, std::span<const std::string_view> loweredNeedles, const std::vector<std::string>& extraLoweredNeedles) {
-        const auto lowered = lower(value);
-
-        for (const auto needle : loweredNeedles) {
-            if (lowered.contains(needle))
-                return true;
-        }
-
-        for (const auto& needle : extraLoweredNeedles) {
-            if (lowered.contains(needle))
-                return true;
-        }
-
-        return false;
-    }
-
 } // namespace hyprdeck::strings

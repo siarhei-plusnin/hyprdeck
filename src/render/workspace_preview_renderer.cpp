@@ -2,7 +2,6 @@
 
 #include "colors.hpp"
 #include "config.hpp"
-#include "layout.hpp"
 #include "overlays.hpp"
 #include "plugin.hpp"
 #include "workspaces.hpp"
@@ -108,14 +107,10 @@ namespace hyprdeck {
             return SWorkspaceCard{.box = CBox{0, 0, viewSize.x, viewSize.y}};
         }
 
-        void renderLayerGroupOnMonitor(const std::vector<PHLLS>& layers, const PHLMONITOR& monitor) {
+        void renderOverlayLayerGroup(const std::vector<PHLLS>& layers, const PHLMONITOR& monitor) {
             const auto card = monitorCard(monitor);
-            for (const auto& layer : layers) {
-                if (!activePlugin()->overlays().layerShouldRenderOverOverview(layer))
-                    continue;
-
+            for (const auto& layer : layers)
                 renderLayerSurfacePreview(layer, card, monitor);
-            }
         }
 
         bool shouldPreviewWindow(const PHLWINDOW& window, const bool floatingPass) {
@@ -180,7 +175,6 @@ namespace hyprdeck {
             }
 
             renderLayerGroupPreview(snapshot.layers[2], card, monitor);
-            renderLayerGroupPreview(snapshot.layers[3], card, monitor);
         }
 
     } // namespace
@@ -190,15 +184,18 @@ namespace hyprdeck {
         const auto                focusState = Desktop::focusState();
         snapshot.focusedWindow               = focusState ? focusState->window() : PHLWINDOW{};
 
-        for (size_t i = 0; i < snapshot.layers.size() && i < monitor->m_layerSurfaceLayers.size(); ++i) {
+        for (size_t i = 0; i < monitor->m_layerSurfaceLayers.size(); ++i) {
             for (const auto& weakLayer : monitor->m_layerSurfaceLayers[i]) {
                 const auto layer = weakLayer.lock();
                 if (!layerVisibleOnMonitor(layer, monitor))
                     continue;
 
-                if (activePlugin()->overlays().layerIsExternalOverlay(layer))
-                    snapshot.externalLayers[i].push_back(layer);
-                else
+                if (activePlugin()->overlays().layerShouldRenderAsOverlay(layer)) {
+                    snapshot.overlayLayers.push_back(layer);
+                    continue;
+                }
+
+                if (i < snapshot.layers.size())
                     snapshot.layers[i].push_back(layer);
             }
         }
@@ -210,9 +207,7 @@ namespace hyprdeck {
             if (!activePlugin()->workspaces().windowBelongsToMonitor(window, monitor))
                 continue;
 
-            if (activePlugin()->overlays().windowIsExternalOverlay(window))
-                snapshot.externalWindows.push_back(window);
-            else if (static_cast<bool>(window->m_state & Desktop::View::WINDOW_STATE_PINNED))
+            if (static_cast<bool>(window->m_state & Desktop::View::WINDOW_STATE_PINNED))
                 snapshot.pinnedWindows.push_back(window);
             else if (window->m_workspace)
                 snapshot.workspaceWindows[activePlugin()->workspaces().workspaceId(window->m_workspace)].push_back(window);
@@ -263,17 +258,8 @@ namespace hyprdeck {
         renderLayerGroupPreview(snapshot.layers[0], backgroundCard, monitor);
     }
 
-    void CWorkspacePreviewRenderer::renderExternalOverlays(const PHLMONITOR& monitor, const SWorkspacePreviewSnapshot& snapshot) const {
-        const auto card = monitorCard(monitor);
-
-        renderLayerGroupOnMonitor(snapshot.externalLayers[0], monitor);
-        renderLayerGroupOnMonitor(snapshot.externalLayers[1], monitor);
-
-        for (const auto& window : snapshot.externalWindows)
-            renderWindowPreview(window, card, monitor);
-
-        renderLayerGroupOnMonitor(snapshot.externalLayers[2], monitor);
-        renderLayerGroupOnMonitor(snapshot.externalLayers[3], monitor);
+    void CWorkspacePreviewRenderer::renderOverlayLayers(const PHLMONITOR& monitor, const SWorkspacePreviewSnapshot& snapshot) const {
+        renderOverlayLayerGroup(snapshot.overlayLayers, monitor);
     }
 
 } // namespace hyprdeck

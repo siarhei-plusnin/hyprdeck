@@ -11,7 +11,7 @@
 - This is a Hyprland C++ plugin named `hyprdeck`; HyprPM expects the artifact at `build/hyprdeck.so`.
 - Treat `build/` as generated output except for reading `compile_commands.json`; source of truth is `CMakeLists.txt`, `hyprpm.toml`, and `src/`.
 - Plugin entrypoints are in `src/main.cpp`: `PLUGIN_API_VERSION`, `PLUGIN_INIT`, and `PLUGIN_EXIT`.
-- `PLUGIN_INIT` registers dispatchers `hyprdeck:toggle` and `hyprdeck:focus_special`, Lua functions `hyprdeck.toggle` and `hyprdeck.focus_special`, config keys `plugin:hyprdeck:named_special_workspaces`, `plugin:hyprdeck:minimum_numbered_workspaces`, `plugin:hyprdeck:numbered_workspaces_after_last`, `plugin:hyprdeck:default_zoom`, `plugin:hyprdeck:active_workspace_background`, `plugin:hyprdeck:font_family`, `plugin:hyprdeck:shortcuts_footer`, `plugin:hyprdeck:blocking_overlays`, `plugin:hyprdeck:non_blocking_overlays`, and `plugin:hyprdeck:display_capture_overlays`, and render/input hooks.
+- `PLUGIN_INIT` registers dispatchers `hyprdeck:toggle` and `hyprdeck:focus_special`, Lua functions `hyprdeck.toggle` and `hyprdeck.focus_special`, config keys `plugin:hyprdeck:named_special_workspaces`, `plugin:hyprdeck:minimum_numbered_workspaces`, `plugin:hyprdeck:numbered_workspaces_after_last`, `plugin:hyprdeck:default_zoom`, `plugin:hyprdeck:active_workspace_background`, `plugin:hyprdeck:font_family`, and `plugin:hyprdeck:shortcuts_footer`, and render/input hooks.
 - Global runtime state is `hyprdeck::state()` in `src/state.*`; use nested groups (`session`, `interaction`, `layout`, `selection`, `naming`, `filter`, `confirmation`, `shortcuts`, `renderCache`, `hooks`) directly.
 
 ## Module Map
@@ -40,6 +40,7 @@
 - When adding, removing, renaming, or changing defaults/accepted values for plugin config options, update `README.md` in the same change.
 - Named special workspace config is read from the Hyprland config string; current behavior trims whitespace, strips a leading `special:`, and de-duplicates names.
 - `plugin:hyprdeck:active_workspace_background = false` draws an empty-workspace backdrop by rendering the monitor background layer surfaces, so wallpaper remains visible without active workspace windows.
+- Layer-shell `overlay` surfaces and `top` surfaces that request exclusive keyboard input are drawn above the overview; other top/bottom layer surfaces (bars, docks) stay inside the workspace previews. In code, `overlay` (e.g. `COverlayPolicy`, `overlayLayers`) means any layer drawn above the overview, not specifically the wlr-layer-shell `overlay` layer.
 - The normal row only shows positive numeric workspaces; the global special row shows special workspaces that are active or have windows. Its custom order lasts until plugin unload.
 - Layout recalculation is cached by a signature of monitor geometry, visible workspace lists, zoom/camera, and selection state; call `invalidateLayout()` after direct mutations to those inputs.
 - Rendering happens on `RENDER_LAST_MOMENT` for the overview monitor; state/layout changes generally need `g_pHyprRenderer->damageMonitor(monitor)`.

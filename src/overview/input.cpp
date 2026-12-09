@@ -37,10 +37,6 @@ namespace hyprdeck {
         return activePlugin()->overview().selectedMonitor();
     }
 
-    bool CInputRouter::inputBlockedByExternalOverlay(const PHLMONITOR& monitor) const {
-        return activePlugin()->overlays().externalOverlayActive(monitor);
-    }
-
     EInputMode CInputRouter::activeInputMode() const {
         if (!activePlugin()->overview().active())
             return EInputMode::INACTIVE;
@@ -62,7 +58,7 @@ namespace hyprdeck {
 
     void CInputRouter::handleMouseMove(Vector2D position, Event::SCallbackInfo& info) {
         const auto monitor = activeHostMonitor();
-        if (!monitor || inputBlockedByExternalOverlay(monitor))
+        if (!monitor || activePlugin()->overlays().overlayBlocksOverviewInput(monitor))
             return;
 
         activePlugin()->overviewPointer().handleMouseMove(position, info, monitor);
@@ -79,7 +75,7 @@ namespace hyprdeck {
             return;
         }
 
-        if (inputBlockedByExternalOverlay(monitor))
+        if (activePlugin()->overlays().overlayBlocksOverviewInput(monitor))
             return;
 
         activePlugin()->overviewPointer().handleMouseButton(event, info, monitor);
@@ -87,7 +83,7 @@ namespace hyprdeck {
 
     void CInputRouter::handleMouseAxis(IPointer::SAxisEvent event, Event::SCallbackInfo& info) {
         const auto monitor = activeHostMonitor();
-        if (!monitor || inputBlockedByExternalOverlay(monitor))
+        if (!monitor || activePlugin()->overlays().overlayBlocksOverviewInput(monitor))
             return;
 
         activePlugin()->overviewPointer().handleMouseAxis(event, info, monitor);
@@ -96,7 +92,7 @@ namespace hyprdeck {
     void CInputRouter::handleKeyboard(IKeyboard::SKeyEvent event, Event::SCallbackInfo& info) {
         const auto hostMonitor     = activeHostMonitor();
         const auto selectedMonitor = activeSelectedMonitor();
-        if (!hostMonitor || !selectedMonitor || inputBlockedByExternalOverlay(hostMonitor))
+        if (!hostMonitor || !selectedMonitor || activePlugin()->overlays().overlayBlocksOverviewInput(hostMonitor))
             return;
 
         const auto mode = activeInputMode();

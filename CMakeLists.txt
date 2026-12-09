@@ -17,7 +17,6 @@ set(HYPRDECK_SOURCES
     src/core/plugin.cpp
     src/core/strings.cpp
     src/config/config.cpp
-    src/config/env.cpp
     src/modals/confirmation.cpp
     src/modals/naming.cpp
     src/modals/naming_render.cpp
