@@ -48,6 +48,8 @@ namespace hyprdeck {
         if (!interaction.dragging && activePlugin()->overlays().pointerOverOverlay(monitor))
             return;
 
+        info.cancelled = true;
+
         if (event.button == BTN_RIGHT) {
             activePlugin()->overview().close();
             return;
@@ -55,8 +57,6 @@ namespace hyprdeck {
 
         if (event.button != BTN_LEFT)
             return;
-
-        info.cancelled = true;
 
         const auto pos = activePlugin()->layout().cursorRenderPos(monitor);
         if (event.state == WL_POINTER_BUTTON_STATE_RELEASED && interaction.pressedMonitorID != MONITOR_INVALID) {

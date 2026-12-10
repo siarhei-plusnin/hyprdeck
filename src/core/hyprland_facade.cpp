@@ -106,13 +106,14 @@ namespace hyprdeck {
         g_pInputManager->m_lastCursorMovement.reset();
         g_pHyprRenderer->ensureCursorRenderingMode();
 
-        if (!g_pHyprRenderer->shouldRenderCursor())
-            return;
+        if (!g_pHyprRenderer->shouldRenderCursor()) {
+            g_pHyprRenderer->setCursorHidden(false);
+            if (!g_pHyprRenderer->shouldRenderCursor())
+                g_pHyprRenderer->setCursorFromName("left_ptr", true);
+        }
 
-        if (const auto pointerMonitor = monitorFromCursor(); pointerMonitor)
-            damageMonitor(pointerMonitor);
-        else
-            damageMonitor(fallbackMonitor);
+        const auto pointerMonitor = monitorFromCursor();
+        damageMonitor(pointerMonitor ? pointerMonitor : fallbackMonitor);
     }
 
     void CHyprlandFacade::refreshPointerFocus() const {
