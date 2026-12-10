@@ -23,6 +23,8 @@ namespace hyprdeck {
         if (!interaction.dragging && activePlugin()->overlays().pointerOverOverlay(monitor))
             return;
 
+        activePlugin()->hyprland().revealCursorOnMotion(monitor);
+
         info.cancelled = true;
 
         const auto renderPos = (position - monitor->m_position) * monitor->m_scale;

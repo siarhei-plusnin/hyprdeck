@@ -34,6 +34,7 @@ namespace hyprdeck {
         void                          damageMonitor(const PHLMONITOR& monitor) const;
         void                          scheduleAnimationFrame(const PHLMONITOR& monitor) const;
         void                          renderSoftwareCursor(Render::CRenderContext& context, const PHLMONITOR& monitor) const;
+        void                          revealCursorOnMotion(const PHLMONITOR& fallbackMonitor) const;
         void                          refreshPointerFocus() const;
 
         Vector2D                      mouseCoords() const;

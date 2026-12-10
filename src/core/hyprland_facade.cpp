@@ -98,6 +98,23 @@ namespace hyprdeck {
         context.m_blockSurfaceFeedback = blockedSurfaceFeedback;
     }
 
+    void CHyprlandFacade::revealCursorOnMotion(const PHLMONITOR& fallbackMonitor) const {
+        if (!g_pInputManager || !g_pHyprRenderer || g_pHyprRenderer->shouldRenderCursor())
+            return;
+
+        // Hyprland resets this after mouseMoveUnified() returns, so its own unhide listener still sees the stale idle time during the event.
+        g_pInputManager->m_lastCursorMovement.reset();
+        g_pHyprRenderer->ensureCursorRenderingMode();
+
+        if (!g_pHyprRenderer->shouldRenderCursor())
+            return;
+
+        if (const auto pointerMonitor = monitorFromCursor(); pointerMonitor)
+            damageMonitor(pointerMonitor);
+        else
+            damageMonitor(fallbackMonitor);
+    }
+
     void CHyprlandFacade::refreshPointerFocus() const {
         if (g_pInputManager)
             g_pInputManager->simulateMouseMovement();
