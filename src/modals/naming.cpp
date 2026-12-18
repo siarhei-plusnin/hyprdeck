@@ -171,18 +171,10 @@ namespace hyprdeck {
     }
 
     bool CNamingController::applySpecialNavigationResult(const SWorkspaceNavigationResult& result, const PHLMONITOR& monitor, const bool centerSpecial) {
-        if (!activePlugin()->selection().applyNavigationResult(result))
+        if (!activePlugin()->selection().applySpecialNavigationResult(result, monitor, centerSpecial))
             return false;
 
         resetPromptState();
-        activePlugin()->layout().invalidate();
-        activePlugin()->layout().recalculateCards(monitor);
-
-        if (centerSpecial && result.selectedSpecialID) {
-            activePlugin()->layout().centerSpecialCard(activePlugin()->workspaces().cardIndexByID(activePlugin()->layout().specialCards(), *result.selectedSpecialID));
-            activePlugin()->animations().startSpecialCardAppearance(*result.selectedSpecialID, activePlugin()->overview().hostMonitor());
-        }
-
         damagePrompt(monitor);
         return true;
     }

@@ -116,4 +116,12 @@ namespace hyprdeck::colors {
         return whiteOverlay(0.025F);
     }
 
+    inline CHyprColor windowSelectionBorder() {
+        return rgb(0xFF5FA2);
+    }
+
+    inline CHyprColor windowSelectionOuterBorder() {
+        return CHyprColor(0.0F, 0.0F, 0.0F, 1.0F);
+    }
+
 } // namespace hyprdeck::colors

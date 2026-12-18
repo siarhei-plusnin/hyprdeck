@@ -12,6 +12,19 @@
 namespace hyprdeck {
     namespace {
 
+        std::optional<CHyprColor> parseHexColor(const std::string_view rawValue) {
+            const std::string value = strings::trim(rawValue);
+            if (value.size() != 7 || value.front() != '#')
+                return std::nullopt;
+
+            std::uint32_t rgb = 0;
+            const auto [end, error] = std::from_chars(value.data() + 1, value.data() + value.size(), rgb, 16);
+            if (error != std::errc{} || end != value.data() + value.size())
+                return std::nullopt;
+
+            return colors::rgb(rgb);
+        }
+
         const std::vector<std::string>& configuredWorkspaceNames(const std::string& rawConfig, CConfigStore::SNameCache& cache) {
             if (rawConfig == cache.raw)
                 return cache.names;
@@ -135,6 +148,19 @@ namespace hyprdeck {
 
         const auto configured = std::ranges::find_if(m_outputColorCache.colors, [outputName](const auto& entry) { return entry.first == outputName; });
         return configured == m_outputColorCache.colors.end() ? colors::automaticOutputColor(outputName) : colors::rgb(configured->second);
+    }
+
+    CHyprColor CConfigStore::windowModeBorderColor() {
+        auto&             value     = configValue(m_windowModeBorderColor, "plugin:hyprdeck:window_mode_border_color");
+        const std::string rawConfig = *value;
+
+        if (!m_windowModeBorderColorCache.valid || rawConfig != m_windowModeBorderColorCache.raw) {
+            m_windowModeBorderColorCache.raw   = rawConfig;
+            m_windowModeBorderColorCache.color = parseHexColor(rawConfig).value_or(colors::windowSelectionBorder());
+            m_windowModeBorderColorCache.valid = true;
+        }
+
+        return m_windowModeBorderColorCache.color;
     }
 
 } // namespace hyprdeck

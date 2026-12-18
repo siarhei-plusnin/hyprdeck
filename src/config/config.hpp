@@ -29,6 +29,7 @@ namespace hyprdeck {
         std::string              fontFamily();
         EShortcutsFooterMode     shortcutsFooterMode();
         CHyprColor               outputColor(std::string_view outputName);
+        CHyprColor               windowModeBorderColor();
 
         struct SNameCache {
             std::string              raw;
@@ -41,6 +42,12 @@ namespace hyprdeck {
             std::vector<std::pair<std::string, std::uint32_t>> colors;
         };
 
+        struct SColorCache {
+            std::string raw;
+            CHyprColor  color;
+            bool        valid = false;
+        };
+
         std::optional<CConfigValue<std::string>>     m_namedSpecialWorkspaces;
         std::optional<CConfigValue<Config::INTEGER>> m_minimumNumberedWorkspaces;
         std::optional<CConfigValue<Config::INTEGER>> m_numberedWorkspacesAfterLast;
@@ -50,8 +57,10 @@ namespace hyprdeck {
         std::optional<CConfigValue<std::string>>     m_fontFamily;
         std::optional<CConfigValue<std::string>>     m_shortcutsFooterMode;
         std::optional<CConfigValue<std::string>>     m_outputColors;
+        std::optional<CConfigValue<std::string>>     m_windowModeBorderColor;
         SNameCache                                   m_namedSpecialWorkspaceCache;
         SOutputColorCache                            m_outputColorCache;
+        SColorCache                                  m_windowModeBorderColorCache;
     };
 
 } // namespace hyprdeck

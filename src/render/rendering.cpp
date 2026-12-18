@@ -104,6 +104,23 @@ namespace hyprdeck {
                 renderServices.addOutline(renderServices.expandedBox(target->box, 6.0), 3.0, colors::accentOpaque());
         }
 
+        if (activePlugin()->selection().windowMode() == EWindowKeyboardMode::CARRY) {
+            if (const auto carried = activePlugin()->selection().carriedWindow(); carried) {
+                if (activePlugin()->selection().windowCarryValid()) {
+                    const auto ghostBox = activePlugin()->selection().windowCarryGhostBox();
+                    if (ghostBox.w > 1.0 && ghostBox.h > 1.0)
+                        activePlugin()->workspacePreviewRenderer().renderDropGhost(carried, ghostBox);
+                } else {
+                    const bool special = activePlugin()->selection().selectedRow() == ESelectedRow::SPECIAL;
+                    const WORKSPACEID id = special ? activePlugin()->selection().selectedSpecialID() : activePlugin()->selection().selectedNormalID();
+                    if (const auto* target = findCard(id, special); target && activePlugin()->selection().canDropWindowOnCard(*target, carried,
+                                                                                                                             activePlugin()->selection().windowSourceCardID(),
+                                                                                                                             activePlugin()->selection().windowSourceSpecial()))
+                        renderServices.addOutline(renderServices.expandedBox(target->box, 6.0), 3.0, colors::accentOpaque());
+                }
+            }
+        }
+
         if (windowDrag.active) {
             if (const auto window = windowDrag.window.lock(); window) {
                 if (windowDrag.targetValid && windowDrag.dropGhostBox.w > 1.0 && windowDrag.dropGhostBox.h > 1.0)

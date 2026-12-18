@@ -124,6 +124,8 @@ namespace hyprdeck {
             Config::Values::makeConfigValue<Config::Values::CStringValue>("plugin:hyprdeck:shortcuts_footer", "Keyboard shortcuts footer visibility: full, hint, or none", "full"));
         HyprlandAPI::addConfigValueV2(
             m_handle, Config::Values::makeConfigValue<Config::Values::CStringValue>("plugin:hyprdeck:output_colors", "Comma-separated output-name to #RRGGBB color mappings", ""));
+        HyprlandAPI::addConfigValueV2(m_handle, Config::Values::makeConfigValue<Config::Values::CStringValue>("plugin:hyprdeck:window_mode_border_color",
+                                                                                                    "Window selection border color as #RRGGBB", "#ff5fa2"));
     }
 
     void CHyprdeckPlugin::init() {

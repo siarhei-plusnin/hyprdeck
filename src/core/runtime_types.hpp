@@ -25,6 +25,12 @@ namespace hyprdeck {
         SPECIAL_CARD,
     };
 
+    enum class EWindowKeyboardMode {
+        NONE,
+        WINDOW,
+        CARRY,
+    };
+
     enum class ESelectedRow {
         NORMAL,
         SPECIAL,
@@ -34,6 +40,12 @@ namespace hyprdeck {
         NONE,
         CREATE_SPECIAL,
         RENAME_SPECIAL,
+    };
+
+    enum class EConfirmationAction {
+        NONE,
+        CLOSE_NORMAL_WORKSPACE,
+        CLOSE_WINDOW,
     };
 
     enum class EInputMode {
@@ -72,6 +84,7 @@ namespace hyprdeck {
         WORKSPACEID              activeNormalID    = WORKSPACE_INVALID;
         WORKSPACEID              activeSpecialID   = WORKSPACE_INVALID;
         WORKSPACEID              lastWorkspace     = 0;
+        bool                     showNewSpecial    = false;
         std::vector<WORKSPACEID> normalWorkspaceIDs;
         std::vector<std::string> normalWorkspaceKeys;
         std::vector<std::string> specialWorkspaceKeys;
@@ -154,11 +167,20 @@ namespace hyprdeck {
     };
 
     struct SSelectionState {
-        ESelectedRow selectedRow         = ESelectedRow::NORMAL;
-        WORKSPACEID  selectedNormalID    = 1;
-        WORKSPACEID  selectedSpecialID   = WORKSPACE_INVALID;
-        WORKSPACEID  lastActiveNormalID  = WORKSPACE_INVALID;
-        WORKSPACEID  lastActiveSpecialID = WORKSPACE_INVALID;
+        ESelectedRow          selectedRow         = ESelectedRow::NORMAL;
+        WORKSPACEID           selectedNormalID    = 1;
+        WORKSPACEID           selectedSpecialID   = WORKSPACE_INVALID;
+        WORKSPACEID           lastActiveNormalID  = WORKSPACE_INVALID;
+        WORKSPACEID           lastActiveSpecialID = WORKSPACE_INVALID;
+        EWindowKeyboardMode   windowMode          = EWindowKeyboardMode::NONE;
+        PHLWINDOWREF          selectedWindow;
+        PHLWINDOWREF          carriedWindow;
+        WORKSPACEID           windowSourceCardID    = WORKSPACE_INVALID;
+        bool                  windowSourceSpecial   = false;
+        SWindowDropPlacement  windowCarryPlacement;
+        CBox                  windowCarryGhostBox;
+        bool                  windowCarryValid      = false;
+        bool                  newSpecialTarget      = false;
     };
 
     struct SNamingState {
@@ -176,8 +198,10 @@ namespace hyprdeck {
     };
 
     struct SConfirmationState {
-        bool        open              = false;
-        WORKSPACEID normalWorkspaceID = WORKSPACE_INVALID;
+        EConfirmationAction action            = EConfirmationAction::NONE;
+        bool                open              = false;
+        WORKSPACEID         normalWorkspaceID = WORKSPACE_INVALID;
+        PHLWINDOWREF        window;
     };
 
     struct SShortcutMenuState {

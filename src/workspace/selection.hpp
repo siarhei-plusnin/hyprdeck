@@ -36,6 +36,24 @@ namespace hyprdeck {
         const SWorkspaceCard* selectedNormalCard() const;
         std::string           selectedSpecialWorkspaceLabel() const;
 
+        EWindowKeyboardMode   windowMode() const;
+        PHLWINDOW             selectedWindow() const;
+        PHLWINDOW             carriedWindow() const;
+        WORKSPACEID           windowSourceCardID() const;
+        bool                  windowSourceSpecial() const;
+        bool                  enterWindowMode(const PHLMONITOR& monitor);
+        void                  leaveWindowMode();
+        void                  closeSelectedWindow(const PHLMONITOR& monitor);
+        void                  handleClosedWindow(const PHLWINDOW& window, const PHLMONITOR& monitor);
+        bool                  pickUpSelectedWindow(const PHLMONITOR& monitor);
+        bool                  moveWindowToNewSpecialTarget(const PHLMONITOR& monitor);
+        bool                  dropCarriedWindow(const PHLMONITOR& monitor);
+        void                  cancelWindowCarry(const PHLMONITOR& monitor);
+        void                  moveWindowSelection(int dx, int dy, const PHLMONITOR& monitor);
+        void                  moveWindowCarrySelection(int dx, int dy, const PHLMONITOR& monitor);
+        bool                  windowCarryValid() const;
+        const SWindowDropPlacement& windowCarryPlacement() const;
+        CBox                  windowCarryGhostBox() const;
         bool                  canDropWindowOnCard(const SWorkspaceCard& card, const PHLWINDOW& window, WORKSPACEID sourceCardID, bool sourceSpecial) const;
         bool                  dropWindowOnCard(const SWorkspaceCard& card, const PHLWINDOW& window, WORKSPACEID sourceCardID, bool sourceSpecial, const PHLMONITOR& monitor,
                                                const Vector2D* dropPos = nullptr, const Vector2D* dragDeltaRender = nullptr, const CBox* sourceUnitBox = nullptr,

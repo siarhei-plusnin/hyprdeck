@@ -4,6 +4,7 @@
 #include "layout.hpp"
 #include "plugin.hpp"
 #include "shortcut_catalog.hpp"
+#include "selection.hpp"
 #include "runtime_types.hpp"
 #include "textinput.hpp"
 #include "textinput_repeat.hpp"
@@ -25,34 +26,7 @@ namespace hyprdeck {
         }
 
         void focusActiveWorkspace(const PHLMONITOR& monitor) {
-            const auto& workspaces = activePlugin()->workspaces();
-
-            const auto  activeSpecialID = workspaces.activeSpecialWorkspaceID(monitor);
-            const auto  activeNormalID  = workspaces.activeNormalWorkspaceID(monitor);
-
-            activePlugin()->layout().setResetCamera(true);
-            activePlugin()->selection().setActiveSelection(activeNormalID, activeSpecialID);
-
-            activePlugin()->layout().invalidate();
-            activePlugin()->layout().recalculateCards(monitor);
-
-            const int specialIndex = workspaces.cardIndexByID(activePlugin()->layout().specialCards(), activeSpecialID);
-            if (specialIndex >= 0) {
-                activePlugin()->selection().setSelectedRow(ESelectedRow::SPECIAL);
-                activePlugin()->selection().setSelectedSpecialID(activeSpecialID);
-                activePlugin()->layout().centerSpecialCard(specialIndex);
-                return;
-            }
-
-            const int normalIndex = workspaces.cardIndexByID(activePlugin()->layout().cards(), activeNormalID);
-            if (normalIndex >= 0) {
-                activePlugin()->selection().setSelectedRow(ESelectedRow::NORMAL);
-                activePlugin()->selection().setSelectedNormalID(activeNormalID);
-                activePlugin()->layout().centerNormalCard(normalIndex);
-                return;
-            }
-
-            activePlugin()->selection().ensureSelection(monitor);
+            activePlugin()->selection().syncToActiveWorkspace(monitor);
         }
 
         STextInputState* workspaceFilterInput() {

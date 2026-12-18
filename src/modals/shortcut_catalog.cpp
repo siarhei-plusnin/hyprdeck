@@ -110,9 +110,71 @@ namespace hyprdeck {
 
             actions.push_back({.command = EShortcutCommand::PAN_ROW, .key = "scroll / drag", .label = "Pan", .description = "Move the row under the pointer", .footer = false});
             actions.push_back({.command = EShortcutCommand::CLOSE_OVERLAY, .key = "esc / right click", .label = "Close", .description = "Close the overview", .footer = false});
+            actions.push_back({.command     = EShortcutCommand::ENTER_WINDOW_MODE,
+                               .key         = "w",
+                               .label       = "Windows",
+                               .description = "Select a window inside the focused workspace card",
+                               .footer      = true});
             actions.push_back(
                 {.command = EShortcutCommand::OPEN_KEYBINDINGS, .key = "?", .label = "Keybindings", .description = "Open this searchable shortcuts menu", .footer = true});
             return actions;
+        }
+
+        std::vector<SShortcutAction> windowSelectionActions() {
+            return {
+                {.command     = EShortcutCommand::MOVE_WINDOW_SELECTION,
+                 .key         = "h/j/k/l, arrows",
+                 .label       = "Select window",
+                 .description = "Move the highlight between windows and across workspace cards",
+                 .footer      = true},
+                {.command     = EShortcutCommand::PICK_UP_WINDOW,
+                 .key         = "enter / space",
+                 .label       = "Pick up",
+                 .description = "Pick up the selected window for moving",
+                 .footer      = true},
+                {.command     = EShortcutCommand::MOVE_TO_NEW_SPECIAL,
+                 .key         = "n",
+                 .label       = "New special",
+                 .description = "Pick up the selected window and move to the new special target",
+                 .footer      = true},
+                {.command     = EShortcutCommand::CLOSE_SELECTED_WINDOW,
+                 .key         = "q",
+                 .label       = "Close window",
+                 .description = "Ask the selected window to close, with confirmation",
+                 .footer      = true},
+                {.command     = EShortcutCommand::CANCEL_WINDOW_ACTION,
+                 .key         = "esc / w",
+                 .label       = "Done",
+                 .description = "Leave window selection",
+                 .footer      = true},
+                {.command = EShortcutCommand::OPEN_KEYBINDINGS, .key = "?", .label = "Keybindings", .description = "Open this searchable shortcuts menu", .footer = true},
+            };
+        }
+
+        std::vector<SShortcutAction> windowCarryActions() {
+            return {
+                {.command     = EShortcutCommand::MOVE_WINDOW_SELECTION,
+                 .key         = "h/j/k/l, arrows",
+                 .label       = "Position",
+                 .description = "Move the drop position within or across workspaces",
+                 .footer      = true},
+                {.command     = EShortcutCommand::MOVE_TO_NEW_SPECIAL,
+                 .key         = "n",
+                 .label       = "New special",
+                 .description = "Move the drop position to the new special target",
+                 .footer      = true},
+                {.command     = EShortcutCommand::DROP_WINDOW,
+                 .key         = "enter / space",
+                 .label       = "Drop window",
+                 .description = "Move the carried window to the selected position",
+                 .footer      = true},
+                {.command     = EShortcutCommand::CANCEL_WINDOW_ACTION,
+                 .key         = "esc / w",
+                 .label       = "Cancel carry",
+                 .description = "Return to window selection with Esc, or leave window mode with w",
+                 .footer      = true},
+                {.command = EShortcutCommand::OPEN_KEYBINDINGS, .key = "?", .label = "Keybindings", .description = "Open this searchable shortcuts menu", .footer = true},
+            };
         }
 
         std::vector<SShortcutAction> workspaceFilterActions() {
@@ -135,8 +197,8 @@ namespace hyprdeck {
 
         std::vector<SShortcutAction> confirmationActions() {
             return {
-                {.command = EShortcutCommand::CONFIRM_TEXT, .key = "enter", .label = "Close", .description = "Close all windows on the selected normal workspace", .footer = true},
-                {.command = EShortcutCommand::CANCEL_TEXT, .key = "esc", .label = "Cancel", .description = "Keep the workspace windows open", .footer = true},
+                {.command = EShortcutCommand::CONFIRM_TEXT, .key = "enter", .label = "Close", .description = "Confirm the pending close action", .footer = true},
+                {.command = EShortcutCommand::CANCEL_TEXT, .key = "esc", .label = "Cancel", .description = "Keep the windows open", .footer = true},
                 {.command = EShortcutCommand::OPEN_KEYBINDINGS, .key = "?", .label = "Keybindings", .description = "Open this searchable shortcuts menu", .footer = true},
             };
         }
@@ -216,6 +278,11 @@ namespace hyprdeck {
     std::vector<SShortcutAction> CShortcutCatalog::currentActions() const {
         if (activePlugin()->workspaceFilter().promptOpen())
             return workspaceFilterActions();
+
+        if (activePlugin()->selection().windowMode() == EWindowKeyboardMode::WINDOW)
+            return windowSelectionActions();
+        if (activePlugin()->selection().windowMode() == EWindowKeyboardMode::CARRY)
+            return windowCarryActions();
 
         if (activePlugin()->confirmation().promptOpen())
             return confirmationActions();

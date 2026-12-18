@@ -53,6 +53,12 @@ namespace hyprdeck {
             };
         }
 
+        CBox deflateBox(const CBox& box, const double amount) {
+            const double dx = std::min(amount, std::max(0.0, box.w / 2.0 - 0.5));
+            const double dy = std::min(amount, std::max(0.0, box.h / 2.0 - 0.5));
+            return CBox{box.x + dx, box.y + dy, box.w - dx * 2.0, box.h - dy * 2.0};
+        }
+
         CBox expandedBox(const CBox& box, const double amount) {
             return CBox{box.x - amount, box.y - amount, box.w + amount * 2.0, box.h + amount * 2.0};
         }
@@ -420,6 +426,18 @@ namespace hyprdeck {
             return a == b;
         }
 
+        void renderWindowSelectionOutline(const CBox& box, const CBox& clipBox) {
+            constexpr double OUTER_BORDER = 2.0;
+            constexpr double INNER_BORDER = 2.0;
+
+            auto& services = activePlugin()->renderServices();
+            services.addOutline(box, OUTER_BORDER, colors::windowSelectionOuterBorder(), clipBox);
+
+            const CBox innerBox = deflateBox(box, OUTER_BORDER);
+            if (innerBox.w > 0.0 && innerBox.h > 0.0)
+                services.addOutline(innerBox, INNER_BORDER, activePlugin()->config().windowModeBorderColor(), clipBox);
+        }
+
     } // namespace
 
     SWorkspacePreviewSnapshot CWorkspacePreviewRenderer::buildSnapshot(const PHLMONITOR& monitor) const {
@@ -613,6 +631,7 @@ namespace hyprdeck {
         const auto activeColor = card.sourceOutputName.empty() ? colors::accent() : activePlugin()->config().outputColor(card.sourceOutputName);
         activePlugin()->renderServices().addRect(activePlugin()->renderServices().expandedBox(card.box, current ? 7.0 : 3.0), current ? activeColor : colors::inactiveCardBorder());
 
+        const bool selectionMode = activePlugin()->selection().windowMode() != EWindowKeyboardMode::NONE;
         const auto& windowDrag   = activePlugin()->overviewPointer().windowDrag();
         const bool dropTarget = windowDrag.active && windowDrag.targetValid && windowDrag.targetCardID == card.id && windowDrag.targetCardSpecial == card.special;
         SPreviewModel model;
@@ -631,6 +650,20 @@ namespace hyprdeck {
                     services.addOutline(slot.ghostBox, 1.5, borderColor, card.box);
             } else if (windowDrag.placement.mode == SWindowDropPlacement::EMode::DEFAULT) {
                 services.addOutline(dropLayout.defaultSlot.ghostBox, 1.5, activePlugin()->config().windowModeBorderColor(), card.box);
+            }
+        }
+
+        if (hasModel && selectionMode) {
+            const auto selectedWindow = activePlugin()->selection().selectedWindow();
+            if (selectedWindow) {
+                for (const auto& unit : model.units) {
+                    if (unit.tiled || unit.pinned || unit.floating) {
+                        if (sameTarget(unit.window, selectedWindow)) {
+                            renderWindowSelectionOutline(unit.box, card.box);
+                            break;
+                        }
+                    }
+                }
             }
         }
 

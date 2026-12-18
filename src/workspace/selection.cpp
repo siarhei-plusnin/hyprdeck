@@ -37,6 +37,159 @@ namespace hyprdeck {
             activePlugin()->overview().requestPreviewRefresh(first, second);
         }
 
+        void activateNormalCardIfNative(const SWorkspaceCard& card, const PHLMONITOR& monitor) {
+            if (card.special || !monitor)
+                return;
+
+            auto& workspaces = activePlugin()->workspaces();
+            if (!workspaces.cardIsNative(card, monitor) || workspaces.cardIsActive(card, monitor))
+                return;
+
+            static_cast<void>(activePlugin()->navigator().switchWorkspaceCard(card, monitor));
+        }
+
+        struct SWindowCarryPosition {
+            SWindowDropPlacement placement;
+            CBox                 ghostBox;
+        };
+
+        bool sameDropPlacement(const SWindowDropPlacement& lhs, const SWindowDropPlacement& rhs) {
+            if (lhs.mode != rhs.mode)
+                return false;
+
+            if (lhs.mode == SWindowDropPlacement::EMode::TILE)
+                return activePlugin()->workspacePreviewRenderer().sameWindowUnit(lhs.swapWindow.lock(), rhs.swapWindow.lock());
+
+            return true;
+        }
+
+        std::vector<SWindowCarryPosition> carryPositionsForCard(const SWorkspaceCard& card, const PHLMONITOR& fallbackMonitor) {
+            std::vector<SWindowCarryPosition> positions;
+            const auto&                       renderer   = activePlugin()->workspacePreviewRenderer();
+            const auto                        model      = renderer.buildCardModelFor(card, fallbackMonitor, true);
+            const auto                        dropLayout = renderer.buildDropLayout(model, card.box);
+            const auto                        appendSlot = [&](const SWindowDropSlot& slot) {
+                if (slot.ghostBox.w <= 0.5 || slot.ghostBox.h <= 0.5)
+                    return;
+
+                positions.push_back(SWindowCarryPosition{
+                    .placement = slot.placement,
+                    .ghostBox  = slot.ghostBox,
+                });
+            };
+
+            for (const auto& slot : dropLayout.unitSlots)
+                appendSlot(slot);
+
+            if (positions.empty())
+                appendSlot(dropLayout.defaultSlot);
+
+            return positions;
+        }
+
+        int carryPositionIndex(const std::vector<SWindowCarryPosition>& positions, const SWindowDropPlacement& placement, const CBox& fallbackBox) {
+            for (size_t i = 0; i < positions.size(); ++i) {
+                if (sameDropPlacement(positions[i].placement, placement))
+                    return static_cast<int>(i);
+            }
+
+            if (fallbackBox.w > 0.5 && fallbackBox.h > 0.5) {
+                const Vector2D origin    = fallbackBox.middle();
+                int            best      = -1;
+                double         bestScore = std::numeric_limits<double>::max();
+                for (size_t i = 0; i < positions.size(); ++i) {
+                    const double score = positions[i].ghostBox.middle().distance(origin);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best      = static_cast<int>(i);
+                    }
+                }
+                if (best >= 0)
+                    return best;
+            }
+
+            return positions.empty() ? -1 : 0;
+        }
+
+        int initialCarryPositionIndex(const SWorkspaceCard& card, const PHLMONITOR& fallbackMonitor, const PHLWINDOW& window,
+                                      const std::vector<SWindowCarryPosition>& positions) {
+            if (positions.empty())
+                return -1;
+
+            const auto& renderer = activePlugin()->workspacePreviewRenderer();
+            if (!renderer.sourceMonitorForCard(card, fallbackMonitor))
+                return 0;
+
+            const auto          model        = renderer.buildCardModelFor(card, fallbackMonitor, true);
+            const SPreviewUnit* selectedUnit = renderer.unitForWindow(model, window);
+
+            for (size_t i = 0; i < positions.size(); ++i) {
+                if (positions[i].placement.mode == SWindowDropPlacement::EMode::TILE) {
+                    const auto swapWindow = positions[i].placement.swapWindow.lock();
+                    if (swapWindow && renderer.sameWindowUnit(swapWindow, window))
+                        return static_cast<int>(i);
+                }
+            }
+
+            if (selectedUnit)
+                return carryPositionIndex(positions, SWindowDropPlacement{}, selectedUnit->box);
+
+            return 0;
+        }
+
+        const SWorkspaceCard* neighborCarryCard(const SWorkspaceCard& currentCard, const Vector2D& origin, const int dx, const int dy, const PHLWINDOW& window,
+                                                const WORKSPACEID sourceCardID, const bool sourceSpecial) {
+            const SWorkspaceCard* best      = nullptr;
+            double                bestScore = std::numeric_limits<double>::max();
+            const auto            consider  = [&](const std::vector<SWorkspaceCard>& cards) {
+                for (const auto& card : cards) {
+                    if (sameCardIdentity(card, currentCard.id, currentCard.special))
+                        continue;
+                    if (!activePlugin()->selection().canDropWindowOnCard(card, window, sourceCardID, sourceSpecial))
+                        continue;
+
+                    const Vector2D delta     = card.box.middle() - origin;
+                    const double   primary   = delta.x * dx + delta.y * dy;
+                    if (primary <= 1.0)
+                        continue;
+                    const double perpendicular = std::abs((delta.x * dy) - (delta.y * dx));
+                    const double score         = primary + (perpendicular * 2.5);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best      = &card;
+                    }
+                }
+            };
+
+            consider(activePlugin()->layout().cards());
+            consider(activePlugin()->layout().specialCards());
+            return best;
+        }
+
+        int carryPositionInDirection(const std::vector<SWindowCarryPosition>& positions, const Vector2D& origin, const int dx, const int dy,
+                                     const int skipIndex = -1) {
+            int    best      = -1;
+            double bestScore = std::numeric_limits<double>::max();
+            for (size_t i = 0; i < positions.size(); ++i) {
+                if (static_cast<int>(i) == skipIndex)
+                    continue;
+
+                const Vector2D delta         = positions[i].ghostBox.middle() - origin;
+                const double   primary       = delta.x * dx + delta.y * dy;
+                if (skipIndex >= 0 && primary <= 1.0)
+                    continue;
+
+                const double perpendicular = std::abs((delta.x * dy) - (delta.y * dx));
+                const double score         = skipIndex >= 0 ? primary + (perpendicular * 0.75) : (perpendicular * 2.5) + (std::max(0.0, primary) * 0.25);
+                if (score < bestScore) {
+                    bestScore = score;
+                    best      = static_cast<int>(i);
+                }
+            }
+
+            return best;
+        }
+
         Vector2D dropAnchorNormalized(const SWorkspaceCard& card, const PHLMONITOR& fallbackMonitor, const SWindowDropPlacement& placement, const Vector2D* dropPos) {
             if (!dropPos || placement.mode != SWindowDropPlacement::EMode::TILE)
                 return {0.5, 0.5};
@@ -58,6 +211,68 @@ namespace hyprdeck {
                 std::clamp((dropPos->x - unit->box.x) / unit->box.w, 0.0, 1.0),
                 std::clamp((dropPos->y - unit->box.y) / unit->box.h, 0.0, 1.0),
             };
+        }
+
+        bool cardHasSelectableWindow(const SWorkspaceCard& card, const PHLMONITOR& fallbackMonitor) {
+            const auto& renderer = activePlugin()->workspacePreviewRenderer();
+            if (!renderer.sourceMonitorForCard(card, fallbackMonitor))
+                return false;
+
+            const auto model = renderer.buildCardModelFor(card, fallbackMonitor, true);
+            for (const auto& unit : model.units) {
+                if (unit.window)
+                    return true;
+            }
+
+            return false;
+        }
+
+        const SWorkspaceCard* neighborWindowCard(const SWorkspaceCard& currentCard, const Vector2D& origin, const int dx, const int dy, const PHLMONITOR& fallbackMonitor) {
+            const SWorkspaceCard* best      = nullptr;
+            double                bestScore = std::numeric_limits<double>::max();
+            const auto            consider  = [&](const std::vector<SWorkspaceCard>& cards) {
+                for (const auto& card : cards) {
+                    if (sameCardIdentity(card, currentCard.id, currentCard.special))
+                        continue;
+                    if (!cardHasSelectableWindow(card, fallbackMonitor))
+                        continue;
+
+                    const Vector2D delta         = card.box.middle() - origin;
+                    const double   primary       = delta.x * dx + delta.y * dy;
+                    if (primary <= 1.0)
+                        continue;
+                    const double perpendicular = std::abs((delta.x * dy) - (delta.y * dx));
+                    const double score         = primary + (perpendicular * 2.5);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best      = &card;
+                    }
+                }
+            };
+
+            consider(activePlugin()->layout().cards());
+            consider(activePlugin()->layout().specialCards());
+            return best;
+        }
+
+        int windowUnitInDirection(const std::vector<SPreviewUnit>& units, const Vector2D& origin, const int dx, const int dy) {
+            int    best      = -1;
+            double bestScore = std::numeric_limits<double>::max();
+            for (size_t i = 0; i < units.size(); ++i) {
+                if (!units[i].window)
+                    continue;
+
+                const Vector2D delta         = units[i].box.middle() - origin;
+                const double   primary       = delta.x * dx + delta.y * dy;
+                const double   perpendicular = std::abs((delta.x * dy) - (delta.y * dx));
+                const double   score         = (perpendicular * 2.5) + (std::max(0.0, primary) * 0.25);
+                if (score < bestScore) {
+                    bestScore = score;
+                    best      = static_cast<int>(i);
+                }
+            }
+
+            return best;
         }
 
     } // namespace
@@ -92,6 +307,15 @@ namespace hyprdeck {
         m_state.selectedSpecialID   = WORKSPACE_INVALID;
         m_state.lastActiveNormalID  = WORKSPACE_INVALID;
         m_state.lastActiveSpecialID = WORKSPACE_INVALID;
+        m_state.windowMode          = EWindowKeyboardMode::NONE;
+        m_state.selectedWindow.reset();
+        m_state.carriedWindow.reset();
+        m_state.windowSourceCardID  = WORKSPACE_INVALID;
+        m_state.windowSourceSpecial = false;
+        m_state.windowCarryPlacement = SWindowDropPlacement{};
+        m_state.windowCarryGhostBox  = {};
+        m_state.windowCarryValid     = false;
+        m_state.newSpecialTarget     = false;
     }
 
     void CSelectionController::setSelectedRow(const ESelectedRow row) {
@@ -253,6 +477,438 @@ namespace hyprdeck {
             return "";
 
         return activePlugin()->workspaces().specialWorkspaceLabel(card->workspace);
+    }
+
+    EWindowKeyboardMode CSelectionController::windowMode() const {
+        return m_state.windowMode;
+    }
+
+    PHLWINDOW CSelectionController::selectedWindow() const {
+        return m_state.selectedWindow.lock();
+    }
+
+    PHLWINDOW CSelectionController::carriedWindow() const {
+        return m_state.carriedWindow.lock();
+    }
+
+    WORKSPACEID CSelectionController::windowSourceCardID() const {
+        return m_state.windowSourceCardID;
+    }
+
+    bool CSelectionController::windowSourceSpecial() const {
+        return m_state.windowSourceSpecial;
+    }
+
+    bool CSelectionController::enterWindowMode(const PHLMONITOR& monitor) {
+        activePlugin()->layout().recalculateCards(monitor);
+        ensureSelection(monitor);
+
+        const SWorkspaceCard* card = m_state.selectedRow == ESelectedRow::SPECIAL ? selectedSpecialCard() : selectedNormalCard();
+        if (!card)
+            return false;
+
+        const auto& renderer = activePlugin()->workspacePreviewRenderer();
+        if (!renderer.sourceMonitorForCard(*card))
+            return false;
+
+        const auto  model = renderer.buildCardModelFor(*card, nullptr, true);
+        const auto* firstUnit = model.units.empty() ? nullptr : &model.units.front();
+        if (!firstUnit)
+            return false;
+
+        PHLWINDOW initial = firstUnit->window;
+        if (const auto focused = card->workspace ? card->workspace->getLastFocusedWindow() : PHLWINDOW{}; focused) {
+            for (const auto& unit : model.units) {
+                if (activePlugin()->workspacePreviewRenderer().sameWindowUnit(unit.window, focused)) {
+                    initial = unit.window;
+                    break;
+                }
+            }
+        }
+
+        m_state.windowMode          = EWindowKeyboardMode::WINDOW;
+        m_state.selectedWindow      = initial;
+        m_state.carriedWindow.reset();
+        m_state.windowSourceCardID  = card->id;
+        m_state.windowSourceSpecial = card->special;
+        m_state.windowCarryPlacement = SWindowDropPlacement{};
+        m_state.windowCarryGhostBox  = {};
+        m_state.windowCarryValid     = false;
+        m_state.newSpecialTarget     = false;
+        activePlugin()->overview().damageHost();
+        return true;
+    }
+
+    void CSelectionController::leaveWindowMode() {
+        m_state.windowMode          = EWindowKeyboardMode::NONE;
+        m_state.selectedWindow.reset();
+        m_state.carriedWindow.reset();
+        m_state.windowSourceCardID  = WORKSPACE_INVALID;
+        m_state.windowSourceSpecial = false;
+        m_state.windowCarryPlacement = SWindowDropPlacement{};
+        m_state.windowCarryGhostBox  = {};
+        m_state.windowCarryValid     = false;
+        m_state.newSpecialTarget     = false;
+        if (m_state.selectedRow == ESelectedRow::NORMAL) {
+            if (const auto monitor = activePlugin()->overview().selectedMonitor(); monitor) {
+                activePlugin()->layout().recalculateCards(monitor);
+                if (const auto* card = selectedNormalCard()) {
+                    const auto cardCopy = *card;
+                    activateNormalCardIfNative(cardCopy, monitor);
+                }
+            }
+        }
+        activePlugin()->overview().damageHost();
+    }
+
+    void CSelectionController::closeSelectedWindow(const PHLMONITOR& monitor) {
+        if (m_state.windowMode != EWindowKeyboardMode::WINDOW)
+            return;
+
+        activePlugin()->layout().recalculateCards(monitor);
+        const auto window = m_state.selectedWindow.lock();
+        if (!window)
+            return;
+
+        activePlugin()->confirmation().openCloseWindowConfirmation(window, monitor);
+    }
+
+    void CSelectionController::handleClosedWindow(const PHLWINDOW& window, const PHLMONITOR& monitor) {
+        if (m_state.windowMode != EWindowKeyboardMode::WINDOW)
+            return;
+
+        activePlugin()->layout().recalculateCards(monitor);
+        const SWorkspaceCard* card = m_state.selectedRow == ESelectedRow::SPECIAL ? selectedSpecialCard() : selectedNormalCard();
+        const auto&           renderer = activePlugin()->workspacePreviewRenderer();
+        if (!card || !renderer.sourceMonitorForCard(*card, monitor)) {
+            m_state.selectedWindow.reset();
+            return;
+        }
+
+        const auto model = renderer.buildCardModelFor(*card, monitor, true);
+        int        closedIndex = -1;
+        for (size_t i = 0; i < model.units.size(); ++i) {
+            if (model.units[i].window && window && renderer.sameWindowUnit(model.units[i].window, window)) {
+                closedIndex = static_cast<int>(i);
+                break;
+            }
+        }
+
+        const SPreviewUnit* replacement = nullptr;
+        for (size_t offset = 1; offset <= model.units.size(); ++offset) {
+            const size_t index = closedIndex >= 0 ? (static_cast<size_t>(closedIndex) + offset) % model.units.size() : offset - 1;
+            const auto&  unit  = model.units[index];
+            if (!unit.window || (window && renderer.sameWindowUnit(unit.window, window)))
+                continue;
+            replacement = &unit;
+            break;
+        }
+
+        m_state.selectedWindow = replacement ? replacement->window : PHLWINDOW{};
+        activePlugin()->overview().damageHost();
+    }
+
+    bool CSelectionController::pickUpSelectedWindow(const PHLMONITOR& monitor) {
+        if (m_state.windowMode != EWindowKeyboardMode::WINDOW)
+            return false;
+
+        const auto window = m_state.selectedWindow.lock();
+        if (!window)
+            return false;
+
+        activePlugin()->layout().recalculateCards(monitor);
+        const SWorkspaceCard* card = m_state.selectedRow == ESelectedRow::SPECIAL ? selectedSpecialCard() : selectedNormalCard();
+        if (!card)
+            return false;
+
+        m_state.windowSourceCardID  = card->id;
+        m_state.windowSourceSpecial = card->special;
+        m_state.carriedWindow       = window;
+        m_state.windowMode          = EWindowKeyboardMode::CARRY;
+        m_state.newSpecialTarget    = false;
+
+        const auto positions = carryPositionsForCard(*card, monitor);
+        const int  index     = initialCarryPositionIndex(*card, monitor, window, positions);
+        if (index >= 0) {
+            m_state.windowCarryPlacement = positions[index].placement;
+            m_state.windowCarryGhostBox  = positions[index].ghostBox;
+            m_state.windowCarryValid     = true;
+        } else {
+            m_state.windowCarryPlacement = SWindowDropPlacement{};
+            m_state.windowCarryGhostBox  = {};
+            m_state.windowCarryValid     = false;
+        }
+
+        activePlugin()->overview().damageHost();
+        return true;
+    }
+
+    bool CSelectionController::moveWindowToNewSpecialTarget(const PHLMONITOR& monitor) {
+        if (!monitor || (m_state.windowMode != EWindowKeyboardMode::WINDOW && m_state.windowMode != EWindowKeyboardMode::CARRY))
+            return false;
+        if (activePlugin()->workspaceFilter().applied())
+            return false;
+
+        const auto window = m_state.windowMode == EWindowKeyboardMode::CARRY ? m_state.carriedWindow.lock() : m_state.selectedWindow.lock();
+        if (!window) {
+            if (m_state.windowMode == EWindowKeyboardMode::CARRY)
+                leaveWindowMode();
+            return false;
+        }
+        if (activePlugin()->hyprland().windowIsPinned(window))
+            return false;
+
+        activePlugin()->layout().recalculateCards(monitor);
+        if (m_state.windowMode == EWindowKeyboardMode::WINDOW) {
+            const SWorkspaceCard* source = m_state.selectedRow == ESelectedRow::SPECIAL ? selectedSpecialCard() : selectedNormalCard();
+            if (!source)
+                return false;
+
+            m_state.windowSourceCardID  = source->id;
+            m_state.windowSourceSpecial = source->special;
+            m_state.selectedWindow      = window;
+            m_state.carriedWindow       = window;
+            m_state.windowMode          = EWindowKeyboardMode::CARRY;
+        }
+
+        m_state.newSpecialTarget     = true;
+        m_state.selectedRow          = ESelectedRow::SPECIAL;
+        m_state.selectedSpecialID    = WORKSPACE_NEW_SPECIAL;
+        m_state.windowCarryPlacement = SWindowDropPlacement{};
+        m_state.windowCarryGhostBox  = {};
+        m_state.windowCarryValid     = false;
+
+        activePlugin()->layout().invalidate();
+        activePlugin()->layout().recalculateCards(monitor);
+        if (const auto* specialCard = selectedSpecialCard()) {
+            const auto positions = carryPositionsForCard(*specialCard, monitor);
+            if (!positions.empty()) {
+                m_state.windowCarryPlacement = positions.front().placement;
+                m_state.windowCarryGhostBox  = positions.front().ghostBox;
+                m_state.windowCarryValid     = true;
+            }
+        }
+        centerSelectedCard();
+        activePlugin()->overview().damageHost();
+        return true;
+    }
+
+    void CSelectionController::cancelWindowCarry(const PHLMONITOR& monitor) {
+        if (m_state.windowMode != EWindowKeyboardMode::CARRY)
+            return;
+
+        const auto window = m_state.carriedWindow.lock();
+        m_state.selectedWindow = window;
+        m_state.carriedWindow.reset();
+        m_state.windowMode = window ? EWindowKeyboardMode::WINDOW : EWindowKeyboardMode::NONE;
+        m_state.windowCarryPlacement = SWindowDropPlacement{};
+        m_state.windowCarryGhostBox  = {};
+        m_state.windowCarryValid     = false;
+        m_state.newSpecialTarget     = false;
+
+        if (m_state.windowSourceSpecial) {
+            m_state.selectedRow       = ESelectedRow::SPECIAL;
+            m_state.selectedSpecialID = m_state.windowSourceCardID;
+        } else {
+            m_state.selectedRow      = ESelectedRow::NORMAL;
+            m_state.selectedNormalID = m_state.windowSourceCardID;
+        }
+
+        activePlugin()->layout().invalidate();
+        activePlugin()->layout().recalculateCards(monitor);
+        if (m_state.selectedRow == ESelectedRow::NORMAL) {
+            if (const auto* sourceCard = selectedNormalCard()) {
+                const auto card = *sourceCard;
+                activateNormalCardIfNative(card, monitor);
+            }
+        }
+        activePlugin()->layout().invalidate();
+        activePlugin()->layout().recalculateCards(monitor);
+        centerSelectedCard();
+        activePlugin()->overview().damageHost();
+    }
+
+    void CSelectionController::moveWindowSelection(const int dx, const int dy, const PHLMONITOR& monitor) {
+        if (m_state.windowMode != EWindowKeyboardMode::WINDOW || (dx == 0 && dy == 0))
+            return;
+
+        activePlugin()->layout().recalculateCards(monitor);
+        const SWorkspaceCard* card = m_state.selectedRow == ESelectedRow::SPECIAL ? selectedSpecialCard() : selectedNormalCard();
+        if (!card)
+            return;
+
+        const auto& renderer = activePlugin()->workspacePreviewRenderer();
+        if (!renderer.sourceMonitorForCard(*card, monitor))
+            return;
+
+        const auto          model       = renderer.buildCardModelFor(*card, monitor, true);
+        const auto          selected    = m_state.selectedWindow.lock();
+        const SPreviewUnit* currentUnit = renderer.unitForWindow(model, selected);
+
+        if (!currentUnit && !model.units.empty()) {
+            m_state.selectedWindow = model.units.front().window;
+            activePlugin()->overview().damageHost();
+            return;
+        }
+
+        const Vector2D      origin = currentUnit ? currentUnit->box.middle() : card->box.middle();
+        const SPreviewUnit* best   = nullptr;
+        double              bestScore = std::numeric_limits<double>::max();
+        if (currentUnit) {
+            for (const auto& unit : model.units) {
+                if (&unit == currentUnit)
+                    continue;
+                const Vector2D delta = unit.box.middle() - origin;
+                const double   primary = delta.x * dx + delta.y * dy;
+                if (primary <= 1.0)
+                    continue;
+                const double perpendicular = std::abs((delta.x * dy) - (delta.y * dx));
+                const double score = primary + (perpendicular * 0.75);
+                if (score < bestScore) {
+                    bestScore = score;
+                    best      = &unit;
+                }
+            }
+        }
+
+        if (best) {
+            m_state.selectedWindow = best->window;
+            activePlugin()->overview().damageHost();
+            return;
+        }
+
+        const auto* neighbor = neighborWindowCard(*card, origin, dx, dy, monitor);
+        if (!neighbor)
+            return;
+
+        const SWorkspaceCard targetCard = *neighbor;
+        const WORKSPACEID   targetID      = targetCard.id;
+        const bool          targetSpecial = targetCard.special;
+        if (!renderer.sourceMonitorForCard(targetCard, monitor))
+            return;
+
+        const auto neighborModel = renderer.buildCardModelFor(targetCard, monitor, true);
+        const int  targetIndex   = windowUnitInDirection(neighborModel.units, origin, dx, dy);
+        if (targetIndex < 0)
+            return;
+
+        const PHLWINDOW targetWindow = neighborModel.units[static_cast<size_t>(targetIndex)].window;
+        if (!targetWindow)
+            return;
+
+        m_state.selectedRow = targetSpecial ? ESelectedRow::SPECIAL : ESelectedRow::NORMAL;
+        if (targetSpecial)
+            m_state.selectedSpecialID = targetID;
+        else
+            m_state.selectedNormalID = targetID;
+        m_state.selectedWindow = targetWindow;
+
+        if (!targetSpecial)
+            activateNormalCardIfNative(targetCard, monitor);
+
+        activePlugin()->layout().invalidate();
+        activePlugin()->layout().recalculateCards(monitor);
+        centerSelectedCard();
+
+        activePlugin()->overview().damageHost();
+    }
+
+    void CSelectionController::moveWindowCarrySelection(const int dx, const int dy, const PHLMONITOR& monitor) {
+        if (m_state.windowMode != EWindowKeyboardMode::CARRY || (dx == 0 && dy == 0))
+            return;
+
+        const auto carried = m_state.carriedWindow.lock();
+        if (!carried) {
+            leaveWindowMode();
+            return;
+        }
+
+        activePlugin()->layout().recalculateCards(monitor);
+        const SWorkspaceCard* card = m_state.selectedRow == ESelectedRow::SPECIAL ? selectedSpecialCard() : selectedNormalCard();
+        if (!card)
+            return;
+
+        const auto positions = carryPositionsForCard(*card, monitor);
+        if (positions.empty())
+            return;
+
+        int index = carryPositionIndex(positions, m_state.windowCarryPlacement, m_state.windowCarryGhostBox);
+        if (index < 0)
+            index = 0;
+
+        if (!m_state.windowCarryValid || !sameDropPlacement(m_state.windowCarryPlacement, positions[index].placement) || m_state.windowCarryGhostBox.w <= 0.5 ||
+            m_state.windowCarryGhostBox.h <= 0.5) {
+            m_state.windowCarryPlacement = positions[index].placement;
+            m_state.windowCarryGhostBox  = positions[index].ghostBox;
+            m_state.windowCarryValid     = true;
+        }
+
+        const Vector2D origin    = positions[index].ghostBox.middle();
+        const int      nextIndex = carryPositionInDirection(positions, origin, dx, dy, index);
+        if (nextIndex >= 0) {
+            m_state.windowCarryPlacement = positions[nextIndex].placement;
+            m_state.windowCarryGhostBox  = positions[nextIndex].ghostBox;
+            m_state.windowCarryValid     = true;
+            activePlugin()->overview().damageHost();
+            return;
+        }
+
+        const auto* neighbor = neighborCarryCard(*card, origin, dx, dy, carried, m_state.windowSourceCardID, m_state.windowSourceSpecial);
+        if (!neighbor)
+            return;
+
+        const SWorkspaceCard targetCard = *neighbor;
+        const WORKSPACEID   targetID        = targetCard.id;
+        const bool          targetSpecial   = targetCard.special;
+        const auto          targetPositions = carryPositionsForCard(targetCard, monitor);
+        if (targetPositions.empty())
+            return;
+
+        const int targetIndex = carryPositionInDirection(targetPositions, origin, dx, dy);
+        if (targetIndex < 0)
+            return;
+
+        const SWindowDropPlacement targetPlacement = targetPositions[targetIndex].placement;
+        const CBox                 targetGhostBox  = targetPositions[targetIndex].ghostBox;
+
+        m_state.selectedRow = targetSpecial ? ESelectedRow::SPECIAL : ESelectedRow::NORMAL;
+        if (targetSpecial)
+            m_state.selectedSpecialID = targetID;
+        else
+            m_state.selectedNormalID = targetID;
+
+        if (!targetSpecial)
+            activateNormalCardIfNative(targetCard, monitor);
+
+        activePlugin()->layout().invalidate();
+        activePlugin()->layout().recalculateCards(monitor);
+        centerSelectedCard();
+
+        m_state.windowCarryPlacement = targetPlacement;
+        m_state.windowCarryGhostBox  = targetGhostBox;
+        m_state.windowCarryValid     = true;
+        activePlugin()->overview().damageHost();
+    }
+
+    bool CSelectionController::windowCarryValid() const {
+        return m_state.windowCarryValid;
+    }
+
+    const SWindowDropPlacement& CSelectionController::windowCarryPlacement() const {
+        return m_state.windowCarryPlacement;
+    }
+
+    CBox CSelectionController::windowCarryGhostBox() const {
+        if (!m_state.windowCarryValid)
+            return m_state.windowCarryGhostBox;
+
+        const SWorkspaceCard* card = m_state.selectedRow == ESelectedRow::SPECIAL ? selectedSpecialCard() : selectedNormalCard();
+        if (!card || !activePlugin()->overview().selectedMonitor())
+            return m_state.windowCarryGhostBox;
+
+        const auto positions = carryPositionsForCard(*card, activePlugin()->overview().selectedMonitor());
+        const int  index     = carryPositionIndex(positions, m_state.windowCarryPlacement, m_state.windowCarryGhostBox);
+        return index >= 0 ? positions[index].ghostBox : m_state.windowCarryGhostBox;
     }
 
     bool CSelectionController::canDropWindowOnCard(const SWorkspaceCard& card, const PHLWINDOW& window, const WORKSPACEID sourceCardID, const bool sourceSpecial) const {
@@ -462,6 +1118,94 @@ namespace hyprdeck {
 
         const Vector2D delta = drag.pointerCurrent - drag.pointerStart;
         return dropWindowOnCard(*card, window, drag.sourceCardID, drag.sourceCardSpecial, monitor, &position, &delta, &drag.sourceUnitBox, &drag.placement);
+    }
+
+    bool CSelectionController::dropCarriedWindow(const PHLMONITOR& monitor) {
+        if (m_state.windowMode != EWindowKeyboardMode::CARRY)
+            return false;
+
+        const auto window = m_state.carriedWindow.lock();
+        if (!window) {
+            leaveWindowMode();
+            return false;
+        }
+
+        activePlugin()->layout().recalculateCards(monitor);
+        const SWorkspaceCard* card = m_state.selectedRow == ESelectedRow::SPECIAL ? selectedSpecialCard() : selectedNormalCard();
+        if (!card)
+            return false;
+
+        const auto sourceWorkspace = window->m_workspace;
+        const auto targetCard     = *card;
+        if (isNewSpecialCard(targetCard)) {
+            const auto workspace = moveWindowToNewSpecial(window, monitor);
+            if (!workspace)
+                return false;
+
+            const auto newID = activePlugin()->workspaces().specialWorkspaceId(workspace);
+            if (newID == WORKSPACE_INVALID)
+                return false;
+
+            m_state.windowMode           = EWindowKeyboardMode::WINDOW;
+            m_state.selectedWindow       = window;
+            m_state.carriedWindow.reset();
+            m_state.selectedRow          = ESelectedRow::SPECIAL;
+            m_state.selectedSpecialID    = newID;
+            m_state.windowSourceCardID   = newID;
+            m_state.windowSourceSpecial  = true;
+            m_state.windowCarryPlacement = SWindowDropPlacement{};
+            m_state.windowCarryGhostBox  = {};
+            m_state.windowCarryValid     = false;
+            m_state.newSpecialTarget     = false;
+
+            refreshAfterWindowChange(monitor, sourceWorkspace, workspace);
+            activePlugin()->animations().startSpecialCardAppearance(newID, activePlugin()->overview().hostMonitor());
+            centerSelectedCard();
+            activePlugin()->overview().damageHost();
+            return true;
+        }
+
+        const bool sameSourceCard = sameCardIdentity(targetCard, m_state.windowSourceCardID, m_state.windowSourceSpecial);
+        const bool placementValid = m_state.windowCarryValid;
+        const auto placement      = m_state.windowCarryPlacement;
+        bool       dropped        = false;
+
+        if (sameSourceCard && (activePlugin()->hyprland().windowIsPinned(window) || window->isFloating()))
+            dropped = true; // Pinned and floating windows cannot be repositioned by keyboard carry; accept the no-op drop.
+        else if (sameSourceCard && placementValid && placement.mode == SWindowDropPlacement::EMode::DEFAULT)
+            dropped = true; // Dropping on the source workspace background keeps the window where it is.
+        else if (sameSourceCard && placementValid && placement.mode == SWindowDropPlacement::EMode::TILE) {
+            const auto swapWindow = placement.swapWindow.lock();
+            if (!swapWindow || activePlugin()->workspacePreviewRenderer().sameWindowUnit(swapWindow, window))
+                dropped = true; // Dropping back on its own tile is a no-op.
+            else
+                dropped = dropWindowOnCard(targetCard, window, m_state.windowSourceCardID, m_state.windowSourceSpecial, monitor, nullptr, nullptr, nullptr, &placement);
+        } else
+            dropped = dropWindowOnCard(targetCard, window, m_state.windowSourceCardID, m_state.windowSourceSpecial, monitor, nullptr, nullptr, nullptr,
+                                       placementValid ? &placement : nullptr);
+        if (!dropped)
+            return false;
+
+        m_state.newSpecialTarget = false;
+        if (!targetCard.special) {
+            activePlugin()->layout().invalidate();
+            activePlugin()->layout().recalculateCards(monitor);
+            if (const auto* droppedCard = selectedNormalCard()) {
+                const auto cardCopy = *droppedCard;
+                activateNormalCardIfNative(cardCopy, monitor);
+            }
+        }
+
+        m_state.windowMode           = EWindowKeyboardMode::WINDOW;
+        m_state.selectedWindow       = window;
+        m_state.carriedWindow.reset();
+        m_state.windowSourceCardID   = targetCard.id;
+        m_state.windowSourceSpecial  = targetCard.special;
+        m_state.windowCarryPlacement = SWindowDropPlacement{};
+        m_state.windowCarryGhostBox  = {};
+        m_state.windowCarryValid     = false;
+        refreshAfterWindowChange(monitor, sourceWorkspace, window->m_workspace);
+        return true;
     }
 
     void CSelectionController::commitWorkspaceSelection(const PHLMONITOR& monitor) const {

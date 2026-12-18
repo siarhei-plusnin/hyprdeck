@@ -21,6 +21,7 @@ if hl.plugin.hyprdeck then
                 font_family = "JetBrainsMono Nerd Font",
                 shortcuts_footer = "hint",
                 output_colors = "DP-1:#73a7ff, HDMI-A-1:#f08c46",
+                window_mode_border_color = "#ff5fa2",
             },
         },
     })
@@ -39,6 +40,8 @@ In addition to `hl.plugin.hyprdeck.toggle`, the overview exposes `hl.plugin.hypr
 Set `animations = false` to disable hyprdeck's overview animations while keeping Hyprland's global animation config unchanged.
 
 `output_colors` accepts comma-separated `OUTPUT:#RRGGBB` mappings. Outputs without a configured color receive a deterministic rainbow color based on their name.
+
+`window_mode_border_color` accepts a `#RRGGBB` color for the inner window selection frame and the window placement preview border; it defaults to `#ff5fa2`. A dark outer frame separates the selection frame from workspace borders.
 
 Layer-shell `overlay` surfaces and `top` surfaces that request exclusive keyboard input are drawn above the overview while it is open. Other `top` and `bottom` layer surfaces, such as bars and docks, are not drawn above the overview; they remain part of the workspace previews.
 
@@ -63,6 +66,8 @@ The same action is registered as the `hyprdeck:focus_special` dispatcher with an
 ## Window Dragging
 
 Drag a window preview to another workspace card to move it there, including special cards and empty numeric cards (which are created on drop). Moving a window inserts it into Hyprland's tiled layout at the chosen position while keeping the workspace's existing windows in place. Scrolling workspaces are treated as a single drop target and use Hyprland's native move action. Dropping a dragged window on empty space outside workspace cards creates a new special workspace and moves the window into it. Pinned windows can be picked up but only dropped back on their source card, where they are repositioned; floating windows can also be repositioned within their own card. Dropping a tiled window on another window in its own card relocates it to that position instead of swapping. A ghost thumbnail follows the pointer and valid drop targets are highlighted. While a window preview is dragged, holding the pointer near the left or right edge of the overview pans the row under it (the normal row or the special row) so off-screen workspaces can be reached without releasing; drop targets update as the row moves. Plain left-drag on empty row/card background, middle-drag, and scrolling still pan the row.
+
+Press `w` to select windows inside the focused card; use `h/j/k/l` or the arrow keys to move the highlight across windows and workspace cards. Press `q` to close the selected window after confirmation; window selection stays active and moves to another window on the card when one remains. Press `Enter` or `Space` to pick up the selected window, then use `h/j/k/l` or the arrow keys to move the highlighted drop position within the current workspace or across to another workspace card, including its own workspace and empty workspace cards, and press `Enter` or `Space` again to drop it there. In window selection or while carrying, press `n` to move to the `new special` placeholder card at the right end of the special row; from window selection this also picks up the highlighted window. Press `Enter` or `Space` there to create the new special workspace and drop the carried window into it. Pressing `Esc` cancels without creating a workspace. Pinned windows cannot target the placeholder. While carrying, `Esc` cancels the carry and returns to window selection, while `w` cancels both the carry and window selection. After a successful drop, window selection stays active on the dropped window. Selecting or dropping onto another native normal workspace activates that workspace.
 
 ## Animation Leaves
 

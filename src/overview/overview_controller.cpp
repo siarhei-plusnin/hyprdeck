@@ -29,6 +29,22 @@ namespace hyprdeck {
             return keycode == KEY_MINUS || keycode == KEY_KPMINUS;
         }
 
+        bool isLeftKey(const uint32_t keycode) {
+            return keycode == KEY_H || keycode == KEY_LEFT;
+        }
+
+        bool isRightKey(const uint32_t keycode) {
+            return keycode == KEY_L || keycode == KEY_RIGHT;
+        }
+
+        bool isUpKey(const uint32_t keycode) {
+            return keycode == KEY_K || keycode == KEY_UP;
+        }
+
+        bool isDownKey(const uint32_t keycode) {
+            return keycode == KEY_J || keycode == KEY_DOWN;
+        }
+
         WORKSPACEID normalWorkspaceKey(const uint32_t keycode) {
             switch (keycode) {
                 case KEY_1:
@@ -98,10 +114,14 @@ namespace hyprdeck {
             if (normalWorkspaceKey(event.keycode) != WORKSPACE_INVALID)
                 return EShortcutCommand::SWITCH_NORMAL_WORKSPACE;
             if (modifiers.ctrl && !modifiers.alt && activePlugin()->selection().selectedRow() == ESelectedRow::SPECIAL && !activePlugin()->workspaceFilter().applied() &&
-                (event.keycode == KEY_H || event.keycode == KEY_LEFT || event.keycode == KEY_L || event.keycode == KEY_RIGHT))
+                (isLeftKey(event.keycode) || isRightKey(event.keycode)))
                 return EShortcutCommand::MOVE_SPECIAL_WORKSPACE;
-            if (event.keycode == KEY_H || event.keycode == KEY_LEFT || event.keycode == KEY_L || event.keycode == KEY_RIGHT)
+            if (isLeftKey(event.keycode) || isRightKey(event.keycode))
                 return modifiers.shift ? EShortcutCommand::JUMP_SELECTION : EShortcutCommand::MOVE_SELECTION;
+            if (isDownKey(event.keycode))
+                return EShortcutCommand::SELECT_SPECIAL_ROW;
+            if (isUpKey(event.keycode))
+                return EShortcutCommand::SELECT_NORMAL_ROW;
             if (event.keycode == KEY_SPACE)
                 return EShortcutCommand::TOGGLE_SELECTION;
             if (event.keycode == KEY_ENTER || event.keycode == KEY_KPENTER || event.keycode == KEY_F)
@@ -120,19 +140,86 @@ namespace hyprdeck {
                 return EShortcutCommand::CREATE_NAMED_SPECIAL;
             if (event.keycode == KEY_R)
                 return EShortcutCommand::RENAME_SPECIAL;
-            if (event.keycode == KEY_J || event.keycode == KEY_DOWN)
-                return EShortcutCommand::SELECT_SPECIAL_ROW;
-            if (event.keycode == KEY_K || event.keycode == KEY_UP)
-                return EShortcutCommand::SELECT_NORMAL_ROW;
+            if (event.keycode == KEY_W)
+                return EShortcutCommand::ENTER_WINDOW_MODE;
 
             return EShortcutCommand::NONE;
         }
 
         int directionForKey(const uint32_t keycode) {
-            if (keycode == KEY_H || keycode == KEY_LEFT || keycode == KEY_K || keycode == KEY_UP || keycode == KEY_MINUS || keycode == KEY_KPMINUS)
+            if (isLeftKey(keycode) || isUpKey(keycode) || keycode == KEY_MINUS || keycode == KEY_KPMINUS)
                 return -1;
 
             return 1;
+        }
+
+        bool handleWindowSelectionKey(const IKeyboard::SKeyEvent event, const PHLMONITOR& monitor) {
+            if (event.keycode == KEY_ESC || event.keycode == KEY_W) {
+                activePlugin()->selection().leaveWindowMode();
+                return true;
+            }
+            if (event.keycode == KEY_Q) {
+                activePlugin()->selection().closeSelectedWindow(monitor);
+                return true;
+            }
+            if (event.keycode == KEY_ENTER || event.keycode == KEY_KPENTER || event.keycode == KEY_SPACE) {
+                activePlugin()->selection().pickUpSelectedWindow(monitor);
+                return true;
+            }
+            if (event.keycode == KEY_N) {
+                activePlugin()->selection().moveWindowToNewSpecialTarget(monitor);
+                return true;
+            }
+            if (isLeftKey(event.keycode))
+                activePlugin()->selection().moveWindowSelection(-1, 0, monitor);
+            else if (isRightKey(event.keycode))
+                activePlugin()->selection().moveWindowSelection(1, 0, monitor);
+            else if (isUpKey(event.keycode))
+                activePlugin()->selection().moveWindowSelection(0, -1, monitor);
+            else if (isDownKey(event.keycode))
+                activePlugin()->selection().moveWindowSelection(0, 1, monitor);
+            return true;
+        }
+
+        bool handleCarryKey(const IKeyboard::SKeyEvent event, const SKeyboardModifiers& modifiers, const PHLMONITOR& monitor) {
+            if (event.keycode == KEY_ESC) {
+                activePlugin()->selection().cancelWindowCarry(monitor);
+                return true;
+            }
+            if (event.keycode == KEY_W) {
+                activePlugin()->selection().cancelWindowCarry(monitor);
+                activePlugin()->selection().leaveWindowMode();
+                return true;
+            }
+            if (event.keycode == KEY_ENTER || event.keycode == KEY_KPENTER || event.keycode == KEY_SPACE) {
+                activePlugin()->selection().dropCarriedWindow(monitor);
+                return true;
+            }
+            if (event.keycode == KEY_N) {
+                activePlugin()->selection().moveWindowToNewSpecialTarget(monitor);
+                return true;
+            }
+            if (event.keycode == KEY_TAB && !modifiers.ctrl && !modifiers.alt) {
+                activePlugin()->overview().cycleMonitor(modifiers.shift ? -1 : 1);
+                return true;
+            }
+            if (isLeftKey(event.keycode)) {
+                activePlugin()->selection().moveWindowCarrySelection(-1, 0, monitor);
+                return true;
+            }
+            if (isRightKey(event.keycode)) {
+                activePlugin()->selection().moveWindowCarrySelection(1, 0, monitor);
+                return true;
+            }
+            if (isUpKey(event.keycode)) {
+                activePlugin()->selection().moveWindowCarrySelection(0, -1, monitor);
+                return true;
+            }
+            if (isDownKey(event.keycode)) {
+                activePlugin()->selection().moveWindowCarrySelection(0, 1, monitor);
+                return true;
+            }
+            return true;
         }
 
     } // namespace
@@ -146,6 +233,12 @@ namespace hyprdeck {
         if (modifiers.super) {
             return false;
         }
+
+        const auto windowMode = activePlugin()->selection().windowMode();
+        if (windowMode == EWindowKeyboardMode::WINDOW)
+            return handleWindowSelectionKey(event, monitor);
+        if (windowMode == EWindowKeyboardMode::CARRY)
+            return handleCarryKey(event, modifiers, monitor);
 
         const auto command = commandForKey(event, modifiers);
         switch (command) {
@@ -171,16 +264,9 @@ namespace hyprdeck {
             case EShortcutCommand::CLOSE_SPECIAL_WORKSPACE_WINDOWS: activePlugin()->selection().closeSelectedSpecialWorkspaceWindows(monitor); break;
 
             case EShortcutCommand::CREATE_SIMPLE_SPECIAL:
-                if (const auto result = activePlugin()->navigator().createSimpleSpecialWorkspace(monitor); activePlugin()->selection().applyNavigationResult(result)) {
+                if (const auto result = activePlugin()->navigator().createSimpleSpecialWorkspace(monitor);
+                    activePlugin()->selection().applySpecialNavigationResult(result, monitor, true))
                     activePlugin()->naming().resetPromptState();
-                    activePlugin()->layout().invalidate();
-                    activePlugin()->layout().recalculateCards(monitor);
-                    if (result.selectedSpecialID) {
-                        activePlugin()->layout().centerSpecialCard(activePlugin()->workspaces().cardIndexByID(activePlugin()->layout().specialCards(), *result.selectedSpecialID));
-                        activePlugin()->animations().startSpecialCardAppearance(*result.selectedSpecialID, activePlugin()->overview().hostMonitor());
-                    }
-                    activePlugin()->overview().damageHost();
-                }
                 break;
             case EShortcutCommand::CREATE_NAMED_SPECIAL: activePlugin()->naming().openNamedSpecialPrompt(monitor); break;
 
@@ -188,6 +274,7 @@ namespace hyprdeck {
 
             case EShortcutCommand::SELECT_SPECIAL_ROW: activePlugin()->selection().selectRow(ESelectedRow::SPECIAL, monitor); break;
             case EShortcutCommand::SELECT_NORMAL_ROW: activePlugin()->selection().selectRow(ESelectedRow::NORMAL, monitor); break;
+            case EShortcutCommand::ENTER_WINDOW_MODE: activePlugin()->selection().enterWindowMode(monitor); break;
             default: break;
         }
 

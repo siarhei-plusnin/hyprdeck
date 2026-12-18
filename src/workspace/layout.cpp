@@ -39,6 +39,7 @@ namespace hyprdeck {
             WORKSPACEID               lastWorkspace   = 0;
             WORKSPACEID               activeNormalID  = WORKSPACE_INVALID;
             WORKSPACEID               activeSpecialID = WORKSPACE_INVALID;
+            bool                      showNewSpecial  = false;
         };
 
         struct SCardSpec {
@@ -59,7 +60,7 @@ namespace hyprdeck {
                 lhs.cameraX == rhs.cameraX && lhs.specialCameraX == rhs.specialCameraX && lhs.resetCamera == rhs.resetCamera &&
                 lhs.selectedRow == rhs.selectedRow && lhs.selectedNormalID == rhs.selectedNormalID && lhs.selectedSpecialID == rhs.selectedSpecialID &&
                 lhs.activeNormalID == rhs.activeNormalID && lhs.activeSpecialID == rhs.activeSpecialID && lhs.lastWorkspace == rhs.lastWorkspace &&
-lhs.normalWorkspaceIDs == rhs.normalWorkspaceIDs && lhs.normalWorkspaceKeys == rhs.normalWorkspaceKeys &&
+                lhs.showNewSpecial == rhs.showNewSpecial && lhs.normalWorkspaceIDs == rhs.normalWorkspaceIDs && lhs.normalWorkspaceKeys == rhs.normalWorkspaceKeys &&
                 lhs.specialWorkspaceKeys == rhs.specialWorkspaceKeys && lhs.workspaceFilter == rhs.workspaceFilter;
         }
 
@@ -112,6 +113,8 @@ lhs.normalWorkspaceIDs == rhs.normalWorkspaceIDs && lhs.normalWorkspaceKeys == r
             auto          specialWorkspaces = std::move(rows.specialWorkspaces);
             const auto    activeNormalID    = workspaces.activeNormalWorkspaceID(selectedMonitor);
             const auto    activeSpecialID   = workspaces.activeSpecialWorkspaceID(selectedMonitor);
+            const bool    showNewSpecial    =
+                selection.newSpecialTarget && selection.windowMode != EWindowKeyboardMode::NONE && !activePlugin()->workspaceFilter().applied();
 
             SLayoutInputs inputs{
                 .signature =
@@ -132,6 +135,7 @@ lhs.normalWorkspaceIDs == rhs.normalWorkspaceIDs && lhs.normalWorkspaceKeys == r
                         .activeNormalID       = activeNormalID,
                         .activeSpecialID      = activeSpecialID,
                         .lastWorkspace        = lastWorkspace,
+                        .showNewSpecial       = showNewSpecial,
                         .normalWorkspaceIDs   = normalIDs,
                         .normalWorkspaceKeys  = normalWorkspaceKeys(normalIDs),
                         .specialWorkspaceKeys = specialWorkspaceKeys(specialWorkspaces),
@@ -142,6 +146,7 @@ lhs.normalWorkspaceIDs == rhs.normalWorkspaceIDs && lhs.normalWorkspaceKeys == r
                 .lastWorkspace      = lastWorkspace,
                 .activeNormalID     = activeNormalID,
                 .activeSpecialID    = activeSpecialID,
+                .showNewSpecial     = showNewSpecial,
             };
 
             return inputs;
@@ -447,7 +452,7 @@ lhs.normalWorkspaceIDs == rhs.normalWorkspaceIDs && lhs.normalWorkspaceKeys == r
         const auto& normalWorkspaceIDs  = inputs.normalWorkspaceIDs;
         const auto& specialWorkspaces   = inputs.specialWorkspaces;
         const bool  showNormalRow       = !normalWorkspaceIDs.empty();
-        const bool  showSpecialRow      = !specialWorkspaces.empty();
+        const bool  showSpecialRow      = !specialWorkspaces.empty() || inputs.showNewSpecial;
         const auto  metrics             = layoutMetrics(hostMonitor, monitor, showNormalRow, showSpecialRow);
         const auto  activeNormalID      = inputs.activeNormalID;
         const auto  activeSpecialID     = inputs.activeSpecialID;
@@ -502,6 +507,20 @@ lhs.normalWorkspaceIDs == rhs.normalWorkspaceIDs && lhs.normalWorkspaceKeys == r
             };
 
             specialSpecs.push_back(std::move(spec));
+        }
+
+        if (inputs.showNewSpecial) {
+            specialSpecs.push_back(SCardSpec{
+                .id            = WORKSPACE_NEW_SPECIAL,
+                .workspace     = nullptr,
+                .sourceMonitor = monitor,
+                .label         = "new special",
+                .x             = 0.0,
+                .y             = metrics.specialY,
+                .w             = metrics.specialW,
+                .h             = metrics.specialH,
+                .special       = true,
+            });
         }
 
         // Normal row camera.
