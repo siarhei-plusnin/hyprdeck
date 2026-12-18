@@ -101,6 +101,8 @@ namespace hyprdeck {
         double                      specialStepX   = 1.0;
         std::vector<SWorkspaceCard> cards;
         std::vector<SWorkspaceCard> specialCards;
+        std::vector<double>         cardCenters;
+        std::vector<double>         specialCardCenters;
     };
 
     struct SSelectionState {

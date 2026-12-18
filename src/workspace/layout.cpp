@@ -12,6 +12,7 @@
 #include <workspace/HLWorkspace.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <string>
 
@@ -40,13 +41,26 @@ namespace hyprdeck {
             WORKSPACEID               activeSpecialID = WORKSPACE_INVALID;
         };
 
+        struct SCardSpec {
+            WORKSPACEID  id = WORKSPACE_INVALID;
+            PHLWORKSPACE workspace;
+            PHLMONITOR   sourceMonitor;
+            std::string  label;
+            double       x                 = 0.0;
+            double       y                 = 0.0;
+            double       w                 = 0.0;
+            double       h                 = 0.0;
+            bool         special           = false;
+        };
+
         bool sameLayoutSignature(const SLayoutSignature& lhs, const SLayoutSignature& rhs) {
             return lhs.hostMonitorID == rhs.hostMonitorID && lhs.selectedMonitorID == rhs.selectedMonitorID && lhs.transformedW == rhs.transformedW &&
-                lhs.transformedH == rhs.transformedH && lhs.pixelW == rhs.pixelW && lhs.pixelH == rhs.pixelH && lhs.zoom == rhs.zoom && lhs.cameraX == rhs.cameraX &&
-                lhs.specialCameraX == rhs.specialCameraX && lhs.resetCamera == rhs.resetCamera && lhs.selectedRow == rhs.selectedRow &&
-                lhs.selectedNormalID == rhs.selectedNormalID && lhs.selectedSpecialID == rhs.selectedSpecialID && lhs.activeNormalID == rhs.activeNormalID &&
-                lhs.activeSpecialID == rhs.activeSpecialID && lhs.lastWorkspace == rhs.lastWorkspace && lhs.normalWorkspaceIDs == rhs.normalWorkspaceIDs &&
-                lhs.normalWorkspaceKeys == rhs.normalWorkspaceKeys && lhs.specialWorkspaceKeys == rhs.specialWorkspaceKeys && lhs.workspaceFilter == rhs.workspaceFilter;
+                lhs.transformedH == rhs.transformedH && lhs.pixelW == rhs.pixelW && lhs.pixelH == rhs.pixelH && lhs.zoom == rhs.zoom &&
+                lhs.cameraX == rhs.cameraX && lhs.specialCameraX == rhs.specialCameraX && lhs.resetCamera == rhs.resetCamera &&
+                lhs.selectedRow == rhs.selectedRow && lhs.selectedNormalID == rhs.selectedNormalID && lhs.selectedSpecialID == rhs.selectedSpecialID &&
+                lhs.activeNormalID == rhs.activeNormalID && lhs.activeSpecialID == rhs.activeSpecialID && lhs.lastWorkspace == rhs.lastWorkspace &&
+lhs.normalWorkspaceIDs == rhs.normalWorkspaceIDs && lhs.normalWorkspaceKeys == rhs.normalWorkspaceKeys &&
+                lhs.specialWorkspaceKeys == rhs.specialWorkspaceKeys && lhs.workspaceFilter == rhs.workspaceFilter;
         }
 
         std::vector<WORKSPACEID> defaultNormalWorkspaceIDs(const WORKSPACEID lastWorkspace) {
@@ -200,9 +214,9 @@ namespace hyprdeck {
             };
         }
 
-        std::optional<size_t> workspaceIndex(const std::vector<PHLWORKSPACE>& workspaces, const WORKSPACEID id) {
-            for (size_t i = 0; i < workspaces.size(); ++i) {
-                if (workspaces[i] && activePlugin()->workspaces().workspaceId(workspaces[i]) == id)
+        std::optional<size_t> cardSpecIndex(const std::vector<SCardSpec>& specs, const WORKSPACEID id) {
+            for (size_t i = 0; i < specs.size(); ++i) {
+                if (specs[i].id == id)
                     return i;
             }
 
@@ -218,92 +232,67 @@ namespace hyprdeck {
             return std::nullopt;
         }
 
-        void updateNormalCamera(SLayoutState& layout, const std::vector<WORKSPACEID>& ids, const WORKSPACEID activeID, const bool activeChanged, const bool centerActiveChange) {
-            if (ids.empty()) {
-                layout.cameraX     = 0.0;
-                layout.resetCamera = false;
-                activePlugin()->selection().setSelectedNormalID(WORKSPACE_INVALID);
-                activePlugin()->selection().setLastActiveNormalID(activeID);
-                return;
-            }
+        std::vector<double> computeCenters(const std::vector<SCardSpec>& specs, const double gap) {
+            std::vector<double> centers(specs.size(), 0.0);
+            if (specs.empty())
+                return centers;
 
-            const auto activeIndex = workspaceIDIndex(ids, activeID);
-            const auto targetIndex = activeIndex.value_or(0);
-            const auto targetID    = activeIndex ? activeID : ids.front();
+            centers.front() = specs.front().w / 2.0;
+            for (size_t i = 1; i < specs.size(); ++i)
+                centers[i] = centers[i - 1] + (specs[i - 1].w / 2.0) + gap + (specs[i].w / 2.0);
 
-            if (layout.resetCamera || (activeChanged && centerActiveChange)) {
-                layout.cameraX     = static_cast<double>(targetIndex) * layout.stepX;
-                layout.resetCamera = false;
-
-                if (activeChanged)
-                    activePlugin()->selection().setSelectedNormalID(targetID);
-            } else if (activeChanged) {
-                activePlugin()->selection().setSelectedNormalID(targetID);
-            }
-
-            activePlugin()->selection().setLastActiveNormalID(activeID);
-            layout.cameraX = activePlugin()->layout().clampCameraForCount(layout.cameraX, ids.size());
+            return centers;
         }
 
-        void appendNormalCards(SLayoutState& layout, const PHLMONITOR& selectedMonitor, const SLayoutMetrics& metrics, const std::vector<WORKSPACEID>& ids) {
-            for (size_t i = 0; i < ids.size(); ++i) {
-                const auto   id        = ids[i];
-                const double worldX    = static_cast<double>(i) * layout.stepX;
-                const double x         = (metrics.viewSize.x / 2.0) - (metrics.cardW / 2.0) + worldX - layout.cameraX;
-                auto         workspace = activePlugin()->workspaces().workspaceById(id);
-                if (!activePlugin()->workspaces().isNormalWorkspace(workspace))
-                    workspace = nullptr;
-                const auto sourceMonitor = workspace ? activePlugin()->workspaces().workspaceMonitor(workspace) : selectedMonitor;
-
-                layout.cards.push_back(SWorkspaceCard{
-                    .id               = id,
-                    .box              = CBox{x, metrics.y, metrics.cardW, metrics.cardH},
-                    .workspace        = workspace,
-                    .sourceMonitorID  = sourceMonitor ? sourceMonitor->m_id : MONITOR_INVALID,
-                    .sourceOutputName = sourceMonitor ? sourceMonitor->m_name : std::string{},
-                    .label            = workspace ? activePlugin()->workspaces().normalWorkspaceLabel(workspace) : std::to_string(id),
-                    .special          = false,
-                });
+        std::optional<double> oldCardWorldCenter(const std::vector<SWorkspaceCard>& cards, const std::vector<double>& centers, const WORKSPACEID id) {
+            for (size_t i = 0; i < cards.size() && i < centers.size(); ++i) {
+                if (cards[i].id == id)
+                    return centers[i];
             }
+
+            return std::nullopt;
         }
 
-        void updateSpecialCards(SLayoutState& layout, const std::vector<PHLWORKSPACE>& workspaces, const SLayoutMetrics& metrics, const WORKSPACEID activeID,
-                                const bool resetCamera, const bool activeChanged, const bool centerActiveChange) {
-            layout.specialStepX = metrics.specialW + metrics.specialGap;
+        double clampCameraToCenters(const double value, const std::vector<double>& centers) {
+            if (centers.empty())
+                return 0.0;
+            if (centers.size() == 1)
+                return centers.front();
 
-            const size_t totalCards = workspaces.size();
+            return std::clamp(value, centers.front(), centers.back());
+        }
 
-            if (resetCamera || (activeChanged && centerActiveChange)) {
-                size_t activeIndex = 0;
-                if (const auto index = workspaceIndex(workspaces, activeID); index)
-                    activeIndex = *index;
+        double cameraFraction(const double value, const std::vector<double>& centers) {
+            if (centers.size() < 2)
+                return 0.0;
 
-                if (activeID != WORKSPACE_INVALID || resetCamera) {
-                    layout.specialCameraX = static_cast<double>(activeIndex) * layout.specialStepX;
-                    if (activeChanged)
-                        activePlugin()->selection().setSelectedSpecialID(activeID);
-                }
-            } else if (activeChanged) {
-                activePlugin()->selection().setSelectedSpecialID(activeID);
-            }
+            const double range = centers.back() - centers.front();
+            if (range <= 0.0)
+                return 0.0;
 
-            layout.specialCameraX = activePlugin()->layout().clampSpecialCamera(layout.specialCameraX, totalCards);
+            return std::clamp((value - centers.front()) / range, 0.0, 1.0);
+        }
 
-            for (size_t i = 0; i < workspaces.size(); ++i) {
-                const auto&  workspace     = workspaces[i];
-                const double x             = (metrics.viewSize.x / 2.0) - (metrics.specialW / 2.0) + (static_cast<double>(i) * layout.specialStepX) - layout.specialCameraX;
-                const auto   sourceMonitor = activePlugin()->workspaces().workspaceMonitor(workspace);
+        double cameraAtFraction(const std::vector<double>& centers, const double fraction) {
+            if (centers.empty())
+                return 0.0;
+            if (centers.size() == 1)
+                return centers.front();
 
-                layout.specialCards.push_back(SWorkspaceCard{
-                    .id               = activePlugin()->workspaces().specialWorkspaceId(workspace),
-                    .box              = CBox{x, metrics.specialY, metrics.specialW, metrics.specialH},
-                    .workspace        = workspace,
-                    .sourceMonitorID  = sourceMonitor ? sourceMonitor->m_id : MONITOR_INVALID,
-                    .sourceOutputName = sourceMonitor ? sourceMonitor->m_name : std::string{},
-                    .label            = activePlugin()->workspaces().specialWorkspaceLabel(workspace),
-                    .special          = true,
-                });
-            }
+            return centers.front() + (centers.back() - centers.front()) * std::clamp(fraction, 0.0, 1.0);
+        }
+
+        SWorkspaceCard makeCard(const SCardSpec& spec, const double cameraX, const Vector2D& viewSize) {
+            const double x = (viewSize.x / 2.0) + (spec.x - cameraX) - (spec.w / 2.0);
+            return SWorkspaceCard{
+                .id               = spec.id,
+                .box              = CBox{x, spec.y, spec.w, spec.h},
+                .workspace        = spec.workspace,
+                .sourceMonitorID  = spec.sourceMonitor ? spec.sourceMonitor->m_id : MONITOR_INVALID,
+                .sourceOutputName = spec.sourceMonitor ? spec.sourceMonitor->m_name : std::string{},
+                .label            = spec.label,
+                .special          = spec.special,
+            };
         }
 
     } // namespace
@@ -355,23 +344,29 @@ namespace hyprdeck {
     void CWorkspaceLayoutController::clearCards() {
         m_state.cards.clear();
         m_state.specialCards.clear();
+        m_state.cardCenters.clear();
+        m_state.specialCardCenters.clear();
     }
 
     double CWorkspaceLayoutController::clampCameraForCount(const double value, const size_t count) const {
         if (count == 0)
             return 0.0;
+        if (m_state.cardCenters.size() == count)
+            return clampCameraToCenters(value, m_state.cardCenters);
 
         const double maxCamera = static_cast<double>(count - 1) * m_state.stepX;
         return std::clamp(value, 0.0, maxCamera);
     }
 
     double CWorkspaceLayoutController::clampCamera(const double value) const {
-        return clampCameraForCount(value, m_state.cards.size());
+        return clampCameraToCenters(value, m_state.cardCenters);
     }
 
     double CWorkspaceLayoutController::clampSpecialCamera(const double value, const size_t count) const {
         if (count == 0)
             return 0.0;
+        if (m_state.specialCardCenters.size() == count)
+            return clampCameraToCenters(value, m_state.specialCardCenters);
 
         const double maxCamera = static_cast<double>(count - 1) * m_state.specialStepX;
         return std::clamp(value, 0.0, maxCamera);
@@ -385,8 +380,8 @@ namespace hyprdeck {
         auto& overview = activePlugin()->overview();
         recalculateCards(monitor);
 
-        const double normalRatio  = m_state.stepX > 0.0 ? m_state.cameraX / m_state.stepX : 0.0;
-        const double specialRatio = m_state.specialStepX > 0.0 ? m_state.specialCameraX / m_state.specialStepX : 0.0;
+        const double normalRatio  = cameraFraction(m_state.cameraX, m_state.cardCenters);
+        const double specialRatio = cameraFraction(m_state.specialCameraX, m_state.specialCardCenters);
         const double targetZoom   = std::clamp(overview.zoom() * factor, MIN_ZOOM, MAX_ZOOM);
 
         activePlugin()->animations().cancelZoomAnimation();
@@ -407,8 +402,8 @@ namespace hyprdeck {
         invalidate();
 
         recalculateCards(monitor);
-        m_state.cameraX        = normalCameraRatio * m_state.stepX;
-        m_state.specialCameraX = specialCameraRatio * m_state.specialStepX;
+        m_state.cameraX        = cameraAtFraction(m_state.cardCenters, normalCameraRatio);
+        m_state.specialCameraX = cameraAtFraction(m_state.specialCardCenters, specialCameraRatio);
         invalidate();
         recalculateCards(monitor);
     }
@@ -417,7 +412,6 @@ namespace hyprdeck {
         if (!monitor)
             return;
 
-        const auto selection   = activePlugin()->selection().snapshot();
         auto&      overview    = activePlugin()->overview();
         const auto hostMonitor = overview.hostMonitor();
         if (!hostMonitor)
@@ -427,8 +421,10 @@ namespace hyprdeck {
         if (viewSize.x <= 1 || viewSize.y <= 1) {
             m_state.cards.clear();
             m_state.specialCards.clear();
+            m_state.cardCenters.clear();
+            m_state.specialCardCenters.clear();
             m_state.signatureValid = false;
-            m_state.dirty          = false;
+            m_state.dirty             = false;
             return;
         }
 
@@ -438,8 +434,14 @@ namespace hyprdeck {
         if (!m_state.dirty && m_state.signatureValid && sameLayoutSignature(inputs.signature, m_state.signature))
             return;
 
+        const auto selection        = activePlugin()->selection().snapshot();
+        const auto oldNormalCenter  = oldCardWorldCenter(m_state.cards, m_state.cardCenters, selection.selectedNormalID);
+        const auto oldSpecialCenter = oldCardWorldCenter(m_state.specialCards, m_state.specialCardCenters, selection.selectedSpecialID);
+
         m_state.cards.clear();
         m_state.specialCards.clear();
+        m_state.cardCenters.clear();
+        m_state.specialCardCenters.clear();
 
         const bool  resetCamera         = m_state.resetCamera;
         const auto& normalWorkspaceIDs  = inputs.normalWorkspaceIDs;
@@ -454,20 +456,131 @@ namespace hyprdeck {
         const bool  centerActiveNormal  = selection.selectedNormalID != activeNormalID;
         const bool  centerActiveSpecial = selection.selectedSpecialID != activeSpecialID;
 
-        m_state.stepX = metrics.cardW + metrics.gap;
+        // Build normal cards.
+        std::vector<SCardSpec> normalSpecs;
+        normalSpecs.reserve(normalWorkspaceIDs.size());
+        for (const auto id : normalWorkspaceIDs) {
+            auto workspace = activePlugin()->workspaces().workspaceById(id);
+            if (!activePlugin()->workspaces().isNormalWorkspace(workspace))
+                workspace = nullptr;
+            const auto sourceMonitor = workspace ? activePlugin()->workspaces().workspaceMonitor(workspace) : monitor;
 
-        updateNormalCamera(m_state, normalWorkspaceIDs, activeNormalID, normalChanged, centerActiveNormal);
-        appendNormalCards(m_state, monitor, metrics, normalWorkspaceIDs);
+            SCardSpec spec{
+                .id            = id,
+                .workspace     = workspace,
+                .sourceMonitor = sourceMonitor,
+                .label         = workspace ? activePlugin()->workspaces().normalWorkspaceLabel(workspace) : std::to_string(id),
+                .x             = 0.0,
+                .y             = metrics.y,
+                .w             = metrics.cardW,
+                .h             = metrics.cardH,
+                .special       = false,
+            };
 
-        if (metrics.hasSpecials)
-            updateSpecialCards(m_state, specialWorkspaces, metrics, activeSpecialID, resetCamera, specialChanged, centerActiveSpecial);
-        else
-            m_state.specialCameraX = 0.0;
+            normalSpecs.push_back(std::move(spec));
+        }
 
+        // Build special specs.
+        std::vector<SCardSpec> specialSpecs;
+        specialSpecs.reserve(specialWorkspaces.size());
+
+        for (size_t i = 0; i < specialWorkspaces.size(); ++i) {
+            const auto& workspace = specialWorkspaces[i];
+            const auto  id        = activePlugin()->workspaces().specialWorkspaceId(workspace);
+            const auto  sourceMonitor = activePlugin()->workspaces().workspaceMonitor(workspace);
+
+            SCardSpec spec{
+                .id            = id,
+                .workspace     = workspace,
+                .sourceMonitor = sourceMonitor,
+                .label         = activePlugin()->workspaces().specialWorkspaceLabel(workspace),
+                .x             = 0.0,
+                .y             = metrics.specialY,
+                .w             = metrics.specialW,
+                .h             = metrics.specialH,
+                .special       = true,
+            };
+
+            specialSpecs.push_back(std::move(spec));
+        }
+
+        // Normal row camera.
+        double newCameraX = m_state.cameraX;
+        if (!normalSpecs.empty()) {
+            m_state.cardCenters = computeCenters(normalSpecs, metrics.gap);
+            const auto activeIndex = workspaceIDIndex(normalWorkspaceIDs, activeNormalID);
+            const size_t targetIndex = activeIndex.value_or(0);
+            const auto targetID      = normalWorkspaceIDs[targetIndex];
+
+            if (resetCamera || (normalChanged && centerActiveNormal)) {
+                newCameraX = m_state.cardCenters[targetIndex];
+                if (normalChanged)
+                    activePlugin()->selection().setSelectedNormalID(targetID);
+            } else if (normalChanged) {
+                activePlugin()->selection().setSelectedNormalID(targetID);
+            } else if (const auto selectedIndex = workspaceIDIndex(normalWorkspaceIDs, selection.selectedNormalID); selectedIndex && oldNormalCenter) {
+                newCameraX += m_state.cardCenters[*selectedIndex] - *oldNormalCenter;
+            }
+
+            newCameraX = clampCameraToCenters(newCameraX, m_state.cardCenters);
+        } else {
+            newCameraX = 0.0;
+            activePlugin()->selection().setSelectedNormalID(WORKSPACE_INVALID);
+        }
+        m_state.cameraX = newCameraX;
+        activePlugin()->selection().setLastActiveNormalID(activeNormalID);
+
+        // Special row camera.
+        double newSpecialCameraX = m_state.specialCameraX;
+        if (!specialSpecs.empty()) {
+            m_state.specialCardCenters = computeCenters(specialSpecs, metrics.specialGap);
+            const auto   activeIndex    = cardSpecIndex(specialSpecs, activeSpecialID);
+            const size_t targetIndex    = activeIndex.value_or(0);
+
+            if (resetCamera || (specialChanged && centerActiveSpecial)) {
+                if (activeSpecialID != WORKSPACE_INVALID || resetCamera)
+                    newSpecialCameraX = m_state.specialCardCenters[targetIndex];
+                if (specialChanged)
+                    activePlugin()->selection().setSelectedSpecialID(activeSpecialID);
+            } else if (specialChanged) {
+                activePlugin()->selection().setSelectedSpecialID(activeSpecialID);
+            } else if (const auto selectedIndex = cardSpecIndex(specialSpecs, selection.selectedSpecialID); selectedIndex && oldSpecialCenter) {
+                newSpecialCameraX += m_state.specialCardCenters[*selectedIndex] - *oldSpecialCenter;
+            }
+
+            newSpecialCameraX = clampCameraToCenters(newSpecialCameraX, m_state.specialCardCenters);
+        } else {
+            newSpecialCameraX = 0.0;
+        }
+        m_state.specialCameraX = newSpecialCameraX;
         activePlugin()->selection().setLastActiveSpecialID(activeSpecialID);
+        m_state.resetCamera = false;
 
+        m_state.stepX        = metrics.cardW + metrics.gap;
+        m_state.specialStepX = metrics.specialW + metrics.specialGap;
+
+        // Materialize cards.
+        m_state.cards.reserve(normalSpecs.size());
+        for (size_t i = 0; i < normalSpecs.size(); ++i) {
+            auto& spec = normalSpecs[i];
+            spec.x     = i < m_state.cardCenters.size() ? m_state.cardCenters[i] : 0.0;
+            m_state.cards.push_back(makeCard(spec, m_state.cameraX, viewSize));
+        }
+
+        m_state.specialCards.reserve(specialSpecs.size());
+        for (size_t i = 0; i < specialSpecs.size(); ++i) {
+            auto& spec = specialSpecs[i];
+            spec.x     = i < m_state.specialCardCenters.size() ? m_state.specialCardCenters[i] : 0.0;
+            m_state.specialCards.push_back(makeCard(spec, m_state.specialCameraX, viewSize));
+        }
+
+        const auto beforeSelection = activePlugin()->selection().snapshot();
         activePlugin()->selection().ensureSelection(monitor);
         storeCleanLayoutSignature(inputs, m_state);
+        const auto afterSelection = activePlugin()->selection().snapshot();
+        if (beforeSelection.selectedRow != afterSelection.selectedRow || beforeSelection.selectedNormalID != afterSelection.selectedNormalID ||
+            beforeSelection.selectedSpecialID != afterSelection.selectedSpecialID)
+            invalidate();
     }
 
     Vector2D CWorkspaceLayoutController::cursorRenderPos(const PHLMONITOR& monitor) const {
@@ -488,7 +601,7 @@ namespace hyprdeck {
         return nullptr;
     }
 
-    EDragRow CWorkspaceLayoutController::dragRowAt(const Vector2D& position) const {
+    EDragRow CWorkspaceLayoutController::rowAt(const Vector2D& position) const {
         for (const auto& card : m_state.cards) {
             if (card.box.containsPoint(position))
                 return EDragRow::NORMAL;
@@ -499,21 +612,111 @@ namespace hyprdeck {
                 return EDragRow::SPECIAL;
         }
 
-        if (!m_state.specialCards.empty() && !m_state.cards.empty() && position.y >= m_state.cards.front().box.y + m_state.cards.front().box.h)
-            return EDragRow::SPECIAL;
+        if (m_state.cards.empty())
+            return !m_state.specialCards.empty() ? EDragRow::SPECIAL : EDragRow::NONE;
 
-        return EDragRow::NORMAL;
+        double normalBottom = 0.0;
+        for (const auto& card : m_state.cards)
+            normalBottom = std::max(normalBottom, card.box.y + card.box.h);
+
+        if (m_state.specialCards.empty())
+            return EDragRow::NORMAL;
+
+        double specialTop = std::numeric_limits<double>::max();
+        for (const auto& card : m_state.specialCards)
+            specialTop = std::min(specialTop, card.box.y);
+
+        return position.y > (normalBottom + specialTop) / 2.0 ? EDragRow::SPECIAL : EDragRow::NORMAL;
+    }
+
+    EDragRow CWorkspaceLayoutController::dragRowAt(const Vector2D& position) const {
+        return rowAt(position);
+    }
+
+    double CWorkspaceLayoutController::clampRowCamera(const EDragRow row, const double value) const {
+        switch (row) {
+            case EDragRow::NORMAL: return clampCamera(value);
+            case EDragRow::SPECIAL: return clampSpecialCamera(value, specialCardCount());
+            case EDragRow::NONE: return value;
+        }
+
+        return value;
+    }
+
+    bool CWorkspaceLayoutController::setRowCamera(const EDragRow row, const double value) {
+        const double next = clampRowCamera(row, value);
+        if (row == EDragRow::NORMAL) {
+            if (m_state.cameraX == next)
+                return false;
+            m_state.cameraX = next;
+            activePlugin()->animations().cancelNormalCameraAnimation();
+            invalidate();
+            return true;
+        }
+
+        if (row == EDragRow::SPECIAL) {
+            if (m_state.specialCameraX == next)
+                return false;
+            m_state.specialCameraX = next;
+            activePlugin()->animations().cancelSpecialCameraAnimation();
+            invalidate();
+            return true;
+        }
+
+        return false;
+    }
+
+    bool CWorkspaceLayoutController::scrollRow(const EDragRow row, const double delta) {
+        if (row == EDragRow::NORMAL)
+            return setRowCamera(row, m_state.cameraX + delta);
+
+        if (row == EDragRow::SPECIAL)
+            return setRowCamera(row, m_state.specialCameraX + delta);
+
+        return false;
+    }
+
+    bool CWorkspaceLayoutController::canScrollRow(const EDragRow row, const double direction) const {
+        if (direction == 0.0)
+            return false;
+
+        const double probe = direction < 0.0 ? -1.0 : 1.0;
+        if (row == EDragRow::NORMAL)
+            return clampCamera(m_state.cameraX + probe) != m_state.cameraX;
+
+        if (row == EDragRow::SPECIAL)
+            return clampSpecialCamera(m_state.specialCameraX + probe, specialCardCount()) != m_state.specialCameraX;
+
+        return false;
+    }
+
+    void CWorkspaceLayoutController::centerCard(const bool special, const WORKSPACEID id) {
+        if (const auto monitor = activePlugin()->overview().selectedMonitor(); monitor)
+            recalculateCards(monitor);
+
+        if (special)
+            centerSpecialCard(activePlugin()->workspaces().cardIndexByID(m_state.specialCards, id));
+        else
+            centerNormalCard(activePlugin()->workspaces().cardIndexByID(m_state.cards, id));
     }
 
     void CWorkspaceLayoutController::centerNormalCard(const int index) {
         if (index < 0)
             return;
 
-        const auto next = clampCameraForCount(static_cast<double>(index) * m_state.stepX, m_state.cards.size());
+        const auto monitor = activePlugin()->overview().selectedMonitor();
+        if (!monitor)
+            return;
+        recalculateCards(monitor);
+
+        if (index >= static_cast<int>(m_state.cardCenters.size()))
+            return;
+
+        const double next = m_state.cardCenters[static_cast<size_t>(index)];
         if (m_state.cameraX == next)
             return;
 
-        if (const auto monitor = activePlugin()->overview().hostMonitor(); activePlugin()->animations().animateNormalCamera(m_state.cameraX, next, monitor))
+        if (const auto hostMonitor = activePlugin()->overview().hostMonitor(); activePlugin()->animations().animateNormalCamera(m_state.cameraX, next, hostMonitor))
             return;
 
         m_state.cameraX = next;
@@ -524,11 +727,19 @@ namespace hyprdeck {
         if (index < 0)
             return;
 
-        const auto next = clampSpecialCamera(static_cast<double>(index) * m_state.specialStepX, m_state.specialCards.size());
+        const auto monitor = activePlugin()->overview().selectedMonitor();
+        if (!monitor)
+            return;
+        recalculateCards(monitor);
+
+        if (index >= static_cast<int>(m_state.specialCardCenters.size()))
+            return;
+
+        const double next = m_state.specialCardCenters[static_cast<size_t>(index)];
         if (m_state.specialCameraX == next)
             return;
 
-        if (const auto monitor = activePlugin()->overview().hostMonitor(); activePlugin()->animations().animateSpecialCamera(m_state.specialCameraX, next, monitor))
+        if (const auto hostMonitor = activePlugin()->overview().hostMonitor(); activePlugin()->animations().animateSpecialCamera(m_state.specialCameraX, next, hostMonitor))
             return;
 
         m_state.specialCameraX = next;

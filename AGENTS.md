@@ -22,7 +22,7 @@
 - `overview_controller.*` owns overview-mode keyboard command mapping/dispatch using shared shortcut command IDs.
 - `overview_interaction.*` owns overview mouse drag/scroll handling and render-stage handling.
 - `input.*` owns Hyprland callback entrypoints and modal keyboard routing.
-- `layout.*` owns dirty/signature-based card recalculation, camera offsets, hit testing, and centering.
+- `layout.*` owns dirty/signature-based card recalculation, camera offsets, row hit-testing (`rowAt`), row camera scrolling/clamping (`scrollRow`/`setRowCamera`), card centering (`centerCard`), and centering helpers.
 - `naming.*` owns create/rename prompt state and text input routing; `naming_render.*` draws the prompt.
 - `confirmation.*` owns modal confirmation prompts for destructive overview actions.
 - `workspace_filter.*` owns overview workspace filter input, matching by window class/title, and filter status rendering.

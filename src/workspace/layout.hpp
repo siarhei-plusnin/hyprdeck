@@ -33,7 +33,13 @@ namespace hyprdeck {
         void                  recalculateCards(const PHLMONITOR& monitor);
         Vector2D              cursorRenderPos(const PHLMONITOR& monitor) const;
         const SWorkspaceCard* cardAt(const Vector2D& position) const;
+        EDragRow              rowAt(const Vector2D& position) const;
         EDragRow              dragRowAt(const Vector2D& position) const;
+        double                clampRowCamera(EDragRow row, double value) const;
+        bool                  setRowCamera(EDragRow row, double value);
+        bool                  scrollRow(EDragRow row, double delta);
+        bool                  canScrollRow(EDragRow row, double direction) const;
+        void                  centerCard(bool special, WORKSPACEID id);
         void                  centerNormalCard(int index);
         void                  centerSpecialCard(int index);
 
