@@ -4,6 +4,7 @@
 #include "plugin.hpp"
 #include "runtime_types.hpp"
 #include "textinput_render.hpp"
+#include "ui_helpers.hpp"
 
 #include <output/Monitor.hpp>
 #include <render/Texture.hpp>
@@ -15,20 +16,12 @@
 #include <vector>
 
 namespace hyprdeck {
-    namespace {
-
-        SP<Render::ITexture> labelTexture(const std::string& label, const int fontSize = 20, const int weight = 600, const ETextCacheMode cacheMode = ETextCacheMode::PERSISTENT) {
-            return activePlugin()->renderServices().textTexture("shortcuts", label, colors::textSecondary(), fontSize, weight, cacheMode);
-        }
-
-    } // namespace
-
     void CShortcutMenuController::renderFooter(const PHLMONITOR& monitor) const {
         const auto text = footerText();
         if (text.empty())
             return;
 
-        const auto texture = labelTexture(text, 18, 650, ETextCacheMode::NONE);
+        const auto texture = ui::labelTexture("shortcuts", text, colors::textSecondary(), 18, 650, ETextCacheMode::NONE);
         if (!texture || !texture->ok())
             return;
 
@@ -45,7 +38,7 @@ namespace hyprdeck {
         const auto                        actions   = filteredActions();
         const auto                        viewSize  = monitor->m_transformedSize;
         const double                      rowH      = 52.0;
-        const auto                        title     = labelTexture("Keybindings", 30, 750);
+        const auto                        title     = ui::labelTexture("shortcuts", "Keybindings", colors::textSecondary(), 30, 750);
 
         std::vector<SP<Render::ITexture>> keyTextures;
         std::vector<SP<Render::ITexture>> labelTextures;
@@ -57,9 +50,9 @@ namespace hyprdeck {
         const double keyW   = shortcuts.keyWidth;
         const double labelW = shortcuts.labelWidth;
         for (const auto& action : actions) {
-            auto key         = labelTexture(action.key, 21, 750);
-            auto label       = labelTexture(action.label, 21, 700);
-            auto description = labelTexture(action.description, 20, 500);
+            auto key         = ui::labelTexture("shortcuts", action.key, colors::textSecondary(), 21, 750);
+            auto label       = ui::labelTexture("shortcuts", action.label, colors::textSecondary(), 21, 700);
+            auto description = ui::labelTexture("shortcuts", action.description, colors::textSecondary(), 20, 500);
 
             keyTextures.push_back(std::move(key));
             labelTextures.push_back(std::move(label));
@@ -81,7 +74,7 @@ namespace hyprdeck {
         renderTextInputLine("shortcuts", shortcuts.searchInput, searchBox, "Search: ", colors::textSecondary(), 23, 500);
 
         if (actions.empty()) {
-            const auto empty = labelTexture("No matching keybindings", 22, 600);
+            const auto empty = ui::labelTexture("shortcuts", "No matching keybindings", colors::textSecondary(), 22, 600);
             if (empty && empty->ok())
                 activePlugin()->renderServices().addTexture(empty, CBox{box.x + 24.0, box.y + 130.0, empty->m_size.x, empty->m_size.y});
             return;

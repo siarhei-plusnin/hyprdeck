@@ -26,6 +26,7 @@
 - `naming.*` owns create/rename prompt state and text input routing; `naming_render.*` draws the prompt.
 - `confirmation.*` owns modal confirmation prompts for destructive overview actions.
 - `workspace_filter.*` owns overview workspace filter input, matching by window class/title, and filter status rendering.
+- `render/ui_helpers.*` owns shared modal chrome helpers (`snappedBox`, `renderComponentBox`, `renderClippedFill`, `labelTexture`).
 - `navigation.*` switches workspaces and creates/closes special workspaces.
 - `selection.*` owns selected-card lookup, mouse/keyboard selection actions, selected workspace window-close actions, and selection-driven camera centering.
 - `shortcut_catalog.*` is the single source for shortcut command IDs and keybinding descriptions used by overview/naming/search dispatch, footer, and searchable help.

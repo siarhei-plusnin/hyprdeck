@@ -6,6 +6,7 @@
 #include "runtime_types.hpp"
 #include "strings.hpp"
 #include "textinput.hpp"
+#include "ui_helpers.hpp"
 
 #include <output/Monitor.hpp>
 #include <render/Texture.hpp>
@@ -14,13 +15,6 @@
 #include <string>
 
 namespace hyprdeck {
-    namespace {
-
-        SP<Render::ITexture> labelTexture(const std::string& label, const int fontSize = 20, const int weight = 600, const ETextCacheMode cacheMode = ETextCacheMode::PERSISTENT) {
-            return activePlugin()->renderServices().textTexture("shortcuts", label, colors::textSecondary(), fontSize, weight, cacheMode);
-        }
-
-    } // namespace
 
     std::vector<SShortcutAction> CShortcutMenuController::filteredActions() const {
         auto        actions = activePlugin()->shortcutCatalog().currentActions();
@@ -57,16 +51,16 @@ namespace hyprdeck {
         auto&        shortcuts = m_state;
         const auto   viewSize  = monitor->m_transformedSize;
         const double rowH      = 52.0;
-        const auto   title     = labelTexture("Keybindings", 30, 750);
-        const auto   search    = labelTexture(searchLabel(), 23, 500, ETextCacheMode::NONE);
+        const auto   title     = ui::labelTexture("shortcuts", "Keybindings", colors::textSecondary(), 30, 750);
+        const auto   search    = ui::labelTexture("shortcuts", searchLabel(), colors::textSecondary(), 23, 500, ETextCacheMode::NONE);
 
         double       keyW         = 0.0;
         double       labelW       = 0.0;
         double       descriptionW = 0.0;
         for (const auto& action : actions) {
-            const auto key         = labelTexture(action.key, 21, 750);
-            const auto label       = labelTexture(action.label, 21, 700);
-            const auto description = labelTexture(action.description, 20, 500);
+            const auto key         = ui::labelTexture("shortcuts", action.key, colors::textSecondary(), 21, 750);
+            const auto label       = ui::labelTexture("shortcuts", action.label, colors::textSecondary(), 21, 700);
+            const auto description = ui::labelTexture("shortcuts", action.description, colors::textSecondary(), 20, 500);
 
             if (key && key->ok())
                 keyW = std::max<double>(keyW, key->m_size.x);

@@ -36,6 +36,7 @@ set(HYPRDECK_SOURCES
     src/render/animations.cpp
     src/render/render_services.cpp
     src/render/rendering.cpp
+    src/render/ui_helpers.cpp
     src/render/workspace_preview_renderer.cpp
     src/text/textinput.cpp
     src/text/textinput_render.cpp

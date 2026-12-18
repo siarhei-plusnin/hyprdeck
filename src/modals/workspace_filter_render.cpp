@@ -6,6 +6,7 @@
 #include "plugin.hpp"
 #include "runtime_types.hpp"
 #include "textinput_render.hpp"
+#include "ui_helpers.hpp"
 
 #include <output/Monitor.hpp>
 #include <render/Texture.hpp>
@@ -36,39 +37,21 @@ namespace hyprdeck {
             return std::clamp(y, 24.0, std::max(24.0, viewSize.y - boxH - 24.0));
         }
 
-        SP<Render::ITexture> filterTexture(const std::string& label, const int fontSize, const int weight, const CHyprColor& color = colors::textPrimary()) {
-            return activePlugin()->renderServices().textTexture("workspace-filter", label, color, fontSize, weight, ETextCacheMode::NONE);
-        }
-
-        CBox snappedBox(const CBox& box, const PHLMONITOR& monitor) {
-            const double scale = std::max(1.0, monitor ? monitor->m_scale : 1.0);
-            const double x1    = std::round(box.x * scale) / scale;
-            const double y1    = std::round(box.y * scale) / scale;
-            const double x2    = std::round((box.x + box.w) * scale) / scale;
-            const double y2    = std::round((box.y + box.h) * scale) / scale;
-            return CBox{x1, y1, x2 - x1, y2 - y1};
-        }
-
-        void renderClippedFill(const CBox& box, const CHyprColor& color) {
-            activePlugin()->renderServices().addRect(activePlugin()->renderServices().expandedBox(box, 4.0), color, 0, box);
-        }
-
-        void renderFilterBox(const CBox& box) {
-            renderClippedFill(activePlugin()->renderServices().expandedBox(box, 2.0), colors::componentBorder());
-            renderClippedFill(box, colors::componentBackground());
+        SP<Render::ITexture> filterTexture(const std::string& label, const int fontSize, const int weight) {
+            return ui::labelTexture("workspace-filter", label, colors::textPrimary(), fontSize, weight, ETextCacheMode::NONE);
         }
 
         CBox filterBox(const PHLMONITOR& monitor) {
             const auto   viewSize = monitor->m_transformedSize;
             const double boxW     = std::min(460.0, viewSize.x - 48.0);
             const double boxH     = 40.0;
-            return snappedBox(CBox{(viewSize.x - boxW) / 2.0, filterY(monitor, boxH), boxW, boxH}, monitor);
+            return ui::snappedBox(CBox{(viewSize.x - boxW) / 2.0, filterY(monitor, boxH), boxW, boxH}, monitor);
         }
 
         void renderFilterPromptBox(const PHLMONITOR& monitor, const STextInputState& input) {
             const auto box = filterBox(monitor);
 
-            renderFilterBox(box);
+            ui::renderComponentBox(box);
             renderTextInputLine("workspace-filter", input, box, "Filter: ", colors::textPrimary(), 20, 700);
         }
 
@@ -80,7 +63,7 @@ namespace hyprdeck {
             const auto   box     = filterBox(monitor);
             const double padding = 14.0;
 
-            renderFilterBox(box);
+            ui::renderComponentBox(box);
             const CBox labelClip{box.x + padding, box.y, box.w - (padding * 2.0), box.h};
             activePlugin()->renderServices().addTexture(label, CBox{labelClip.x, box.y + ((box.h - label->m_size.y) / 2.0), label->m_size.x, label->m_size.y}, 1.0F, 0, labelClip);
         }
