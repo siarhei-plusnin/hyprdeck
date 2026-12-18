@@ -50,9 +50,7 @@ namespace hyprdeck {
         };
 
         const auto sourceFor = [&](const SWorkspaceCard& card) {
-            if (const auto source = activePlugin()->hyprland().monitorFromID(card.sourceMonitorID); source)
-                return source;
-            return selectedMonitor;
+            return activePlugin()->workspacePreviewRenderer().sourceMonitorForCard(card, selectedMonitor);
         };
 
         auto& renderServices = activePlugin()->renderServices();
@@ -84,6 +82,43 @@ namespace hyprdeck {
             const auto sourceMonitor = sourceFor(closingCard);
             activePlugin()->workspacePreviewRenderer().renderCard(closingCard, sourceMonitor, selectedMonitor, snapshotFor(sourceMonitor));
             renderServices.popOpacity();
+        }
+
+        const auto findCard = [&](const WORKSPACEID id, const bool special) -> const SWorkspaceCard* {
+            const auto& cards = special ? activePlugin()->layout().specialCards() : activePlugin()->layout().cards();
+            for (const auto& card : cards) {
+                if (card.id == id)
+                    return &card;
+            }
+            return nullptr;
+        };
+
+        const auto& windowDrag = activePlugin()->overviewPointer().windowDrag();
+        if (windowDrag.active && windowDrag.targetValid) {
+            if (const auto* target = findCard(windowDrag.targetCardID, windowDrag.targetCardSpecial))
+                renderServices.addOutline(renderServices.expandedBox(target->box, 6.0), 3.0, colors::accentOpaque());
+        }
+        const auto& specialDrag = activePlugin()->overviewPointer().specialDrag();
+        if (specialDrag.active && specialDrag.targetID != WORKSPACE_INVALID) {
+            if (const auto* target = findCard(specialDrag.targetID, true))
+                renderServices.addOutline(renderServices.expandedBox(target->box, 6.0), 3.0, colors::accentOpaque());
+        }
+
+        if (windowDrag.active) {
+            if (const auto window = windowDrag.window.lock(); window) {
+                if (windowDrag.targetValid && windowDrag.dropGhostBox.w > 1.0 && windowDrag.dropGhostBox.h > 1.0)
+                    activePlugin()->workspacePreviewRenderer().renderDropGhost(window, windowDrag.dropGhostBox);
+
+                double ghostW = std::clamp(windowDrag.sourceUnitBox.w * 0.7, 110.0, 300.0);
+                double aspect = windowDrag.sourceUnitBox.h / std::max(1.0, windowDrag.sourceUnitBox.w);
+                double ghostH = ghostW * aspect;
+                if (ghostH > 210.0) {
+                    ghostH = 210.0;
+                    ghostW = ghostH / std::max(0.01, aspect);
+                }
+                const CBox ghostBox{windowDrag.pointerCurrent.x - ghostW / 2.0, windowDrag.pointerCurrent.y - ghostH / 2.0, ghostW, ghostH};
+                activePlugin()->workspacePreviewRenderer().renderWindowGhost(window, ghostBox);
+            }
         }
 
         activePlugin()->monitorSelector().render(monitor);

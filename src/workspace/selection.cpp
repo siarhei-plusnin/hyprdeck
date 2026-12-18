@@ -8,13 +8,60 @@
 #include "plugin.hpp"
 #include "workspace_filter.hpp"
 #include "workspaces.hpp"
+#include "workspace_preview_renderer.hpp"
 
+#include <desktop/view/window/Window.hpp>
+#include <layout/target/Target.hpp>
+#include <output/Monitor.hpp>
 #include <render/Renderer.hpp>
 #include <workspace/HLWorkspace.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 namespace hyprdeck {
+    namespace {
+
+        bool sameCardIdentity(const SWorkspaceCard& card, const WORKSPACEID sourceCardID, const bool sourceSpecial) {
+            return card.special == sourceSpecial && card.id == sourceCardID;
+        }
+
+        bool isNewSpecialCard(const SWorkspaceCard& card) {
+            return card.special && card.id == WORKSPACE_NEW_SPECIAL && !card.workspace;
+        }
+
+        void refreshAfterWindowChange(const PHLMONITOR& monitor, const PHLWORKSPACE& first = {}, const PHLWORKSPACE& second = {}) {
+            activePlugin()->layout().invalidate();
+            activePlugin()->layout().recalculateCards(monitor);
+            activePlugin()->overview().requestPreviewRefresh(first, second);
+        }
+
+        Vector2D dropAnchorNormalized(const SWorkspaceCard& card, const PHLMONITOR& fallbackMonitor, const SWindowDropPlacement& placement, const Vector2D* dropPos) {
+            if (!dropPos || placement.mode != SWindowDropPlacement::EMode::TILE)
+                return {0.5, 0.5};
+
+            const auto anchorWindow = placement.swapWindow.lock();
+            if (!anchorWindow)
+                return {0.5, 0.5};
+
+            const auto& renderer = activePlugin()->workspacePreviewRenderer();
+            if (!renderer.sourceMonitorForCard(card, fallbackMonitor))
+                return {0.5, 0.5};
+
+            const auto          model = renderer.buildCardModelFor(card, fallbackMonitor, true);
+            const SPreviewUnit* unit  = renderer.unitForWindow(model, anchorWindow);
+            if (!unit || unit->box.w <= 0.5 || unit->box.h <= 0.5)
+                return {0.5, 0.5};
+
+            return {
+                std::clamp((dropPos->x - unit->box.x) / unit->box.w, 0.0, 1.0),
+                std::clamp((dropPos->y - unit->box.y) / unit->box.h, 0.0, 1.0),
+            };
+        }
+
+    } // namespace
+
     SSelectionState CSelectionController::snapshot() const {
         return m_state;
     }
@@ -122,6 +169,64 @@ namespace hyprdeck {
         return true;
     }
 
+    bool CSelectionController::applySpecialNavigationResult(const SWorkspaceNavigationResult& result, const PHLMONITOR& monitor, const bool centerSpecial) {
+        if (!applyNavigationResult(result))
+            return false;
+
+        activePlugin()->layout().invalidate();
+        activePlugin()->layout().recalculateCards(monitor);
+        if (centerSpecial && result.selectedSpecialID)
+            revealSpecialSelection(*result.selectedSpecialID);
+
+        activePlugin()->overview().damageHost();
+        return true;
+    }
+
+    void CSelectionController::syncToActiveWorkspace(const PHLMONITOR& monitor) {
+        if (!monitor)
+            return;
+
+        const auto& workspaces      = activePlugin()->workspaces();
+        const auto  activeSpecialID = workspaces.activeSpecialWorkspaceID(monitor);
+        const auto  activeNormalID  = workspaces.activeNormalWorkspaceID(monitor);
+
+        activePlugin()->layout().setResetCamera(true);
+        setActiveSelection(activeNormalID, activeSpecialID);
+        activePlugin()->layout().invalidate();
+        activePlugin()->layout().recalculateCards(monitor);
+
+        const int specialIndex = workspaces.cardIndexByID(activePlugin()->layout().specialCards(), activeSpecialID);
+        if (specialIndex >= 0) {
+            m_state.selectedRow       = ESelectedRow::SPECIAL;
+            m_state.selectedSpecialID = activeSpecialID;
+            activePlugin()->layout().centerSpecialCard(specialIndex);
+            return;
+        }
+
+        const int normalIndex = workspaces.cardIndexByID(activePlugin()->layout().cards(), activeNormalID);
+        if (normalIndex >= 0) {
+            m_state.selectedRow      = ESelectedRow::NORMAL;
+            m_state.selectedNormalID = activeNormalID;
+            activePlugin()->layout().centerNormalCard(normalIndex);
+            return;
+        }
+
+        ensureSelection(monitor);
+    }
+
+    void CSelectionController::centerSelectedCard() {
+        const bool special = m_state.selectedRow == ESelectedRow::SPECIAL;
+        activePlugin()->layout().centerCard(special, special ? m_state.selectedSpecialID : m_state.selectedNormalID);
+    }
+
+    void CSelectionController::revealSpecialSelection(const WORKSPACEID id) {
+        if (id == WORKSPACE_INVALID)
+            return;
+
+        activePlugin()->layout().centerCard(true, id);
+        activePlugin()->animations().startSpecialCardAppearance(id, activePlugin()->overview().hostMonitor());
+    }
+
     const SWorkspaceCard* CSelectionController::selectedSpecialCard() const {
         const auto& specialCards = activePlugin()->layout().specialCards();
         const auto& selection    = m_state;
@@ -148,6 +253,215 @@ namespace hyprdeck {
             return "";
 
         return activePlugin()->workspaces().specialWorkspaceLabel(card->workspace);
+    }
+
+    bool CSelectionController::canDropWindowOnCard(const SWorkspaceCard& card, const PHLWINDOW& window, const WORKSPACEID sourceCardID, const bool sourceSpecial) const {
+        if (!window)
+            return false;
+
+        const bool pinned = activePlugin()->hyprland().windowIsPinned(window);
+        if (isNewSpecialCard(card))
+            return !pinned;
+        if (card.special && !card.workspace)
+            return false;
+        if (!card.special && !card.workspace && card.id < 1)
+            return false;
+
+        if (pinned)
+            return sameCardIdentity(card, sourceCardID, sourceSpecial);
+
+        return true;
+    }
+
+    bool CSelectionController::dropWindowOnCard(const SWorkspaceCard& card, const PHLWINDOW& window, const WORKSPACEID sourceCardID, const bool sourceSpecial,
+                                                const PHLMONITOR& monitor, const Vector2D* dropPos, const Vector2D* dragDeltaRender, const CBox* sourceUnitBox,
+                                                const SWindowDropPlacement* placement) {
+        if (!monitor || !canDropWindowOnCard(card, window, sourceCardID, sourceSpecial))
+            return false;
+
+        const bool sameCard = sameCardIdentity(card, sourceCardID, sourceSpecial);
+        const bool pinned   = activePlugin()->hyprland().windowIsPinned(window);
+        const auto sourceWorkspace = window->m_workspace;
+
+        if (sameCard) {
+            if (pinned || window->isFloating()) {
+                if (!dragDeltaRender || !sourceUnitBox || sourceUnitBox->w <= 0.0 || sourceUnitBox->h <= 0.0)
+                    return false;
+                if (dragDeltaRender->x == 0.0 && dragDeltaRender->y == 0.0)
+                    return false;
+
+                const auto mainBox = window->getWindowMainSurfaceBox();
+                if (mainBox.w <= 0.0 || mainBox.h <= 0.0)
+                    return false;
+
+                const Vector2D delta{ dragDeltaRender->x * (mainBox.w / sourceUnitBox->w), dragDeltaRender->y * (mainBox.h / sourceUnitBox->h) };
+                const bool moved = activePlugin()->hyprland().moveFloatingWindowBy(window, delta);
+                if (moved) {
+                    refreshAfterWindowChange(monitor, sourceWorkspace);
+                }
+                return moved;
+            }
+
+            if (placement && placement->mode == SWindowDropPlacement::EMode::TILE) {
+                const auto swapWindow = placement->swapWindow.lock();
+                if (!swapWindow || activePlugin()->workspacePreviewRenderer().sameWindowUnit(swapWindow, window))
+                    return false;
+
+                const auto workspace = card.workspace ? card.workspace : window->m_workspace;
+                if (!workspace)
+                    return false;
+                const auto normalized = dropAnchorNormalized(card, monitor, *placement, dropPos);
+                const bool placed     = activePlugin()->hyprland().placeWindowUnitInWorkspace(window, workspace, swapWindow, normalized);
+                if (placed) {
+                    refreshAfterWindowChange(monitor, workspace);
+                }
+                return placed;
+            }
+
+            if (!dropPos)
+                return false;
+
+            const auto& renderer = activePlugin()->workspacePreviewRenderer();
+            if (!renderer.sourceMonitorForCard(card))
+                return false;
+
+            const auto model = renderer.buildCardModelFor(card, nullptr, activePlugin()->workspaces().cardIsSelected(card));
+            if (model.wholeWorkspaceDropTarget)
+                return false;
+
+            const auto* hit = renderer.hitTestUnit(model, *dropPos);
+            if (!hit || !hit->tiled || renderer.sameWindowUnit(hit->window, window))
+                return false;
+
+            const auto workspace = card.workspace ? card.workspace : window->m_workspace;
+            if (!workspace || hit->box.w <= 0.5 || hit->box.h <= 0.5)
+                return false;
+            const Vector2D normalized{
+                std::clamp((dropPos->x - hit->box.x) / hit->box.w, 0.0, 1.0),
+                std::clamp((dropPos->y - hit->box.y) / hit->box.h, 0.0, 1.0),
+            };
+            const bool placed = activePlugin()->hyprland().placeWindowUnitInWorkspace(window, workspace, hit->window, normalized);
+            if (placed) {
+                refreshAfterWindowChange(monitor, workspace);
+            }
+            return placed;
+        }
+
+        if (pinned)
+            return false;
+
+        PHLWORKSPACE target = card.workspace;
+        if (!target && !card.special) {
+            target = activePlugin()->hyprland().createNumberedWorkspace(card.id, monitor, std::to_string(card.id), true);
+            if (target)
+                target->ready();
+        }
+        if (!target)
+            return false;
+
+        if (window->m_workspace == target)
+            return false;
+
+        if (placement && placement->mode == SWindowDropPlacement::EMode::TILE && !window->isFloating()) {
+            const auto swapWindow = placement->swapWindow.lock();
+            if (swapWindow && activePlugin()->workspacePreviewRenderer().sameWindowUnit(swapWindow, window))
+                return false;
+            if (swapWindow) {
+                const auto normalized = dropAnchorNormalized(card, monitor, *placement, dropPos);
+                const bool placed     = activePlugin()->hyprland().placeWindowUnitInWorkspace(window, target, swapWindow, normalized);
+                if (placed) {
+                    refreshAfterWindowChange(monitor, sourceWorkspace, target);
+                }
+                return placed;
+            }
+        }
+
+        const bool moved = activePlugin()->hyprland().moveWindowUnitToWorkspace(window, target);
+        if (moved) {
+            refreshAfterWindowChange(monitor, sourceWorkspace, target);
+        }
+        return moved;
+    }
+
+    PHLWORKSPACE CSelectionController::moveWindowToNewSpecial(const PHLWINDOW& window, const PHLMONITOR& monitor) {
+        if (!monitor || !window || activePlugin()->hyprland().windowIsPinned(window))
+            return nullptr;
+
+        const auto workspace = activePlugin()->navigator().createSpecialWorkspace(monitor);
+        if (!workspace || !activePlugin()->hyprland().moveWindowUnitToWorkspace(window, workspace))
+            return nullptr;
+
+        return workspace;
+    }
+
+    PHLWORKSPACE CSelectionController::dropWindowOnNewSpecial(const PHLWINDOW& window, const PHLMONITOR& monitor, const Vector2D* dropPos) {
+        if (!monitor || !window || activePlugin()->hyprland().windowIsPinned(window))
+            return nullptr;
+
+        activePlugin()->layout().recalculateCards(monitor);
+        std::vector<WORKSPACEID> existingSpecialIDs;
+        int                      insertionSlot = -1;
+        if (dropPos) {
+            const auto& specialCards = activePlugin()->layout().specialCards();
+            existingSpecialIDs.reserve(specialCards.size());
+            insertionSlot = 0;
+            for (const auto& card : specialCards) {
+                if (isNewSpecialCard(card))
+                    continue;
+                existingSpecialIDs.push_back(card.id);
+                if (dropPos->x > card.box.middle().x)
+                    ++insertionSlot;
+            }
+        }
+
+        const auto sourceWorkspace = window->m_workspace;
+        const auto workspace       = moveWindowToNewSpecial(window, monitor);
+        if (!workspace)
+            return nullptr;
+
+        if (const auto id = activePlugin()->workspaces().specialWorkspaceId(workspace); id != WORKSPACE_INVALID) {
+            if (insertionSlot >= 0) {
+                const auto visible = activePlugin()->workspaces().specialWorkspacesToShow();
+                const auto visibleIndex = [&](const WORKSPACEID target) {
+                    for (size_t i = 0; i < visible.size(); ++i) {
+                        if (activePlugin()->workspaces().specialWorkspaceId(visible[i]) == target)
+                            return static_cast<int>(i);
+                    }
+                    return -1;
+                };
+
+                int targetIndex = -1;
+                for (size_t i = static_cast<size_t>(insertionSlot); i < existingSpecialIDs.size() && targetIndex < 0; ++i) {
+                    if (const int index = visibleIndex(existingSpecialIDs[i]); index >= 0)
+                        targetIndex = index;
+                }
+                for (int i = insertionSlot - 1; i >= 0 && targetIndex < 0; --i) {
+                    if (const int index = visibleIndex(existingSpecialIDs[static_cast<size_t>(i)]); index >= 0)
+                        targetIndex = index + 1;
+                }
+
+                activePlugin()->workspaces().moveSpecialWorkspaceToIndex(id, targetIndex >= 0 ? targetIndex : 0);
+            }
+            activePlugin()->animations().startSpecialCardAppearance(id, activePlugin()->overview().hostMonitor());
+        }
+        refreshAfterWindowChange(monitor, sourceWorkspace, workspace);
+        return workspace;
+    }
+
+    bool CSelectionController::dropWindowAtPosition(const SWindowDragState& drag, const PHLMONITOR& monitor, const Vector2D& position) {
+        const auto window = drag.window.lock();
+        if (!window || !monitor)
+            return false;
+
+        const auto card = activePlugin()->layout().cardAt(position);
+        if (!card)
+            return dropWindowOnNewSpecial(window, monitor, &position) != nullptr;
+
+        if (!canDropWindowOnCard(*card, window, drag.sourceCardID, drag.sourceCardSpecial))
+            return false;
+
+        const Vector2D delta = drag.pointerCurrent - drag.pointerStart;
+        return dropWindowOnCard(*card, window, drag.sourceCardID, drag.sourceCardSpecial, monitor, &position, &delta, &drag.sourceUnitBox, &drag.placement);
     }
 
     void CSelectionController::commitWorkspaceSelection(const PHLMONITOR& monitor) const {
@@ -204,16 +518,8 @@ namespace hyprdeck {
 
         if (row == ESelectedRow::SPECIAL && activePlugin()->layout().specialCardsEmpty()) {
             const auto result = activePlugin()->navigator().createSimpleSpecialWorkspace(monitor);
-            if (applyNavigationResult(result)) {
+            if (applySpecialNavigationResult(result, monitor, true))
                 activePlugin()->naming().resetPromptState();
-                activePlugin()->layout().invalidate();
-                activePlugin()->layout().recalculateCards(monitor);
-                if (result.selectedSpecialID) {
-                    activePlugin()->layout().centerSpecialCard(activePlugin()->workspaces().cardIndexByID(activePlugin()->layout().specialCards(), *result.selectedSpecialID));
-                    activePlugin()->animations().startSpecialCardAppearance(*result.selectedSpecialID, activePlugin()->overview().hostMonitor());
-                }
-                activePlugin()->overview().damageHost();
-            }
             return;
         }
 
@@ -230,11 +536,7 @@ namespace hyprdeck {
         selection.selectedRow = row;
         activePlugin()->layout().invalidate();
         ensureSelection(monitor);
-
-        if (selection.selectedRow == ESelectedRow::SPECIAL)
-            activePlugin()->layout().centerSpecialCard(activePlugin()->workspaces().cardIndexByID(activePlugin()->layout().specialCards(), selection.selectedSpecialID));
-        else
-            activePlugin()->layout().centerNormalCard(activePlugin()->workspaces().cardIndexByID(activePlugin()->layout().cards(), selection.selectedNormalID));
+        centerSelectedCard();
 
         activePlugin()->overview().damageHost();
     }
@@ -315,7 +617,7 @@ namespace hyprdeck {
             m_state.selectedRow      = ESelectedRow::NORMAL;
             m_state.selectedNormalID = id;
             activePlugin()->layout().invalidate();
-            activePlugin()->layout().centerNormalCard(index);
+            centerSelectedCard();
             activePlugin()->overview().damageHost();
             return;
         }
@@ -330,7 +632,7 @@ namespace hyprdeck {
 
         activePlugin()->layout().invalidate();
         activePlugin()->layout().recalculateCards(monitor);
-        activePlugin()->layout().centerNormalCard(activePlugin()->workspaces().cardIndexByID(activePlugin()->layout().cards(), id));
+        centerSelectedCard();
         activePlugin()->overview().damageHost();
     }
 
@@ -415,7 +717,7 @@ namespace hyprdeck {
 
             selection.selectedSpecialID = cards[nextIndex].id;
             activePlugin()->layout().invalidate();
-            activePlugin()->layout().centerSpecialCard(nextIndex);
+            centerSelectedCard();
             activePlugin()->overview().damageHost();
             return;
         }
@@ -429,7 +731,7 @@ namespace hyprdeck {
 
         selection.selectedNormalID = target->id;
         activePlugin()->layout().invalidate();
-        activePlugin()->layout().centerNormalCard(index);
+        centerSelectedCard();
 
         if (!activePlugin()->workspaces().cardIsNative(*target, monitor)) {
             activePlugin()->overview().damageHost();
@@ -445,14 +747,18 @@ namespace hyprdeck {
             return;
 
         activePlugin()->layout().recalculateCards(monitor);
-        if (!activePlugin()->workspaces().moveSpecialWorkspaceInOrder(m_state.selectedSpecialID, direction))
+        bool moved = false;
+        if (toEdge)
+            moved = activePlugin()->workspaces().moveSpecialWorkspaceToEdge(m_state.selectedSpecialID, direction);
+        else
+            moved = activePlugin()->workspaces().moveSpecialWorkspaceByOffset(m_state.selectedSpecialID, direction);
+        if (!moved)
             return;
-        while (toEdge && activePlugin()->workspaces().moveSpecialWorkspaceInOrder(m_state.selectedSpecialID, direction)) {}
 
         activePlugin()->animations().cancelSpecialCameraAnimation();
         activePlugin()->layout().invalidate();
         activePlugin()->layout().recalculateCards(monitor);
-        activePlugin()->layout().centerSpecialCard(activePlugin()->workspaces().cardIndexByID(activePlugin()->layout().specialCards(), m_state.selectedSpecialID));
+        centerSelectedCard();
         activePlugin()->overview().damageHost();
     }
 
@@ -477,7 +783,7 @@ namespace hyprdeck {
         if (special) {
             selection.selectedSpecialID = cards[index].id;
             activePlugin()->layout().invalidate();
-            activePlugin()->layout().centerSpecialCard(index);
+            centerSelectedCard();
             activePlugin()->overview().damageHost();
             return;
         }
@@ -485,7 +791,7 @@ namespace hyprdeck {
         const auto& target         = cards[index];
         selection.selectedNormalID = target.id;
         activePlugin()->layout().invalidate();
-        activePlugin()->layout().centerNormalCard(index);
+        centerSelectedCard();
 
         if (!activePlugin()->workspaces().cardIsNative(target, monitor)) {
             activePlugin()->overview().damageHost();

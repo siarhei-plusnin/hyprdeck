@@ -30,6 +30,9 @@ namespace hyprdeck {
         std::vector<PHLWORKSPACE> specialWorkspacesToShow() const;
         PHLWORKSPACE              specialWorkspaceInDirection(WORKSPACEID id, int direction) const;
         bool                      moveSpecialWorkspaceInOrder(WORKSPACEID id, int direction);
+        bool                      moveSpecialWorkspaceByOffset(WORKSPACEID id, int offset);
+        bool                      moveSpecialWorkspaceToIndex(WORKSPACEID id, int targetIndex);
+        bool                      moveSpecialWorkspaceToEdge(WORKSPACEID id, int direction);
         WORKSPACEID               lastWorkspaceToShow() const;
         WORKSPACEID               activeNormalWorkspaceID(const PHLMONITOR& monitor) const;
         WORKSPACEID               activeSpecialWorkspaceID(const PHLMONITOR& monitor) const;

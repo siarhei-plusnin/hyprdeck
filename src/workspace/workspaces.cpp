@@ -209,21 +209,68 @@ namespace hyprdeck {
     }
 
     bool CWorkspaceRepository::moveSpecialWorkspaceInOrder(const WORKSPACEID id, const int direction) {
-        const auto current = workspaceById(id);
-        const auto next    = specialWorkspaceInDirection(id, direction);
-        if (!current || !next)
+        return moveSpecialWorkspaceByOffset(id, direction < 0 ? -1 : 1);
+    }
+
+    bool CWorkspaceRepository::moveSpecialWorkspaceToIndex(const WORKSPACEID id, const int targetIndexRequested) {
+        const auto visible = specialWorkspacesToShow();
+        if (visible.size() < 2)
             return false;
 
-        const auto findOrdered = [this](const PHLWORKSPACE& workspace) {
-            return std::ranges::find_if(m_specialWorkspaceOrder, [&workspace](const auto& weak) { return weak.lock() == workspace; });
-        };
-        const auto currentOrder = findOrdered(current);
-        const auto nextOrder    = findOrdered(next);
-        if (currentOrder == m_specialWorkspaceOrder.end() || nextOrder == m_specialWorkspaceOrder.end())
+        const auto currentIt = std::ranges::find_if(visible, [this, id](const auto& workspace) { return specialWorkspaceId(workspace) == id; });
+        if (currentIt == visible.end())
             return false;
 
-        std::iter_swap(currentOrder, nextOrder);
+        const auto currentIndex = static_cast<int>(std::distance(visible.begin(), currentIt));
+        const auto targetIndex  = std::clamp(targetIndexRequested, 0, static_cast<int>(visible.size()) - 1);
+        if (targetIndex == currentIndex)
+            return false;
+
+        auto reordered = visible;
+        const auto currentWorkspace = reordered[currentIndex];
+        reordered.erase(reordered.begin() + currentIndex);
+        reordered.insert(reordered.begin() + targetIndex, currentWorkspace);
+
+        std::vector<size_t> visibleSlots;
+        visibleSlots.reserve(visible.size());
+        for (size_t i = 0; i < m_specialWorkspaceOrder.size(); ++i) {
+            const auto workspace = m_specialWorkspaceOrder[i].lock();
+            if (workspace && std::ranges::find(visible, workspace) != visible.end())
+                visibleSlots.push_back(i);
+        }
+        if (visibleSlots.size() != reordered.size())
+            return false;
+
+        for (size_t i = 0; i < reordered.size(); ++i)
+            m_specialWorkspaceOrder[visibleSlots[i]] = reordered[i];
+
         return true;
+    }
+
+    bool CWorkspaceRepository::moveSpecialWorkspaceByOffset(const WORKSPACEID id, const int offset) {
+        if (offset == 0)
+            return false;
+
+        const auto visible = specialWorkspacesToShow();
+        const auto currentIt = std::ranges::find_if(visible, [this, id](const auto& workspace) { return specialWorkspaceId(workspace) == id; });
+        if (currentIt == visible.end())
+            return false;
+
+        const auto currentIndex = static_cast<int>(std::distance(visible.begin(), currentIt));
+        const auto targetIndex  = std::clamp(currentIndex + offset, 0, static_cast<int>(visible.size()) - 1);
+        if (targetIndex == currentIndex)
+            return false;
+
+        return moveSpecialWorkspaceToIndex(id, targetIndex);
+    }
+
+    bool CWorkspaceRepository::moveSpecialWorkspaceToEdge(const WORKSPACEID id, const int direction) {
+        const auto visible = specialWorkspacesToShow();
+        if (visible.size() < 2)
+            return false;
+
+        const auto offset = direction < 0 ? -static_cast<int>(visible.size()) : static_cast<int>(visible.size());
+        return moveSpecialWorkspaceByOffset(id, offset);
     }
 
     WORKSPACEID CWorkspaceRepository::lastWorkspaceToShow() const {

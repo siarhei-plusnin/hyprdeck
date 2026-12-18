@@ -60,6 +60,10 @@ Lua bindings can call `hl.plugin.hyprdeck.focus_special("l")` or `hl.plugin.hypr
 
 The same action is registered as the `hyprdeck:focus_special` dispatcher with an `l`/`left` or `r`/`right` argument. With Hyprland's Lua config provider, invoke it from a shell through `hyprctl eval 'hl.plugin.hyprdeck.focus_special("l")'`; direct `hyprctl dispatch NAME ARG` lookup is only available through the legacy config provider.
 
+## Window Dragging
+
+Drag a window preview to another workspace card to move it there, including special cards and empty numeric cards (which are created on drop). Moving a window inserts it into Hyprland's tiled layout at the chosen position while keeping the workspace's existing windows in place. Scrolling workspaces are treated as a single drop target and use Hyprland's native move action. Dropping a dragged window on empty space outside workspace cards creates a new special workspace and moves the window into it. Pinned windows can be picked up but only dropped back on their source card, where they are repositioned; floating windows can also be repositioned within their own card. Dropping a tiled window on another window in its own card relocates it to that position instead of swapping. A ghost thumbnail follows the pointer and valid drop targets are highlighted. While a window preview is dragged, holding the pointer near the left or right edge of the overview pans the row under it (the normal row or the special row) so off-screen workspaces can be reached without releasing; drop targets update as the row moves. Plain left-drag on empty row/card background, middle-drag, and scrolling still pan the row.
+
 ## Animation Leaves
 
 hyprdeck reads Hyprland animation leaves directly for enabled state and interpolation timing/curve. Animation `style` values are ignored.

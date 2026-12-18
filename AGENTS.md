@@ -27,14 +27,14 @@
 - `confirmation.*` owns modal confirmation prompts for destructive overview actions.
 - `workspace_filter.*` owns overview workspace filter input, matching by window class/title, and filter status rendering.
 - `render/ui_helpers.*` owns shared modal chrome helpers (`snappedBox`, `renderComponentBox`, `renderClippedFill`, `labelTexture`).
-- `navigation.*` switches workspaces and creates/closes special workspaces.
+- `navigation.*` switches workspaces and creates/closes/renames special workspaces; `selection.*` also owns window-drag/drop rules.
 - `selection.*` owns selected-card lookup, mouse/keyboard selection actions, selected workspace window-close actions, and selection-driven camera centering.
 - `shortcut_catalog.*` is the single source for shortcut command IDs and keybinding descriptions used by overview/naming/search dispatch, footer, and searchable help.
 - `shortcuts.*` owns shortcut menu lifecycle and command-based search input routing; `shortcuts_menu.*` owns filtering/sizing text, and `shortcuts_render.*` draws footer/menu overlays without mutating menu measurements.
 - `textinput.*` owns reusable text state, key-to-character mapping, cursor movement, and word/line editing helpers.
 - `textinput_repeat.*` owns shared text input key-repeat timers used by modal text inputs.
 - `ui.*` owns render-pass primitives and shared text texture rendering/cache behavior.
-- `workspaces.*` filters normal numeric workspaces and visible global special workspaces, and owns the runtime special-row order.
+- `workspaces.*` filters normal numeric workspaces and visible global special workspaces, owns the runtime special order, and supports row reordering.
 - `rendering.*` draws workspace previews and labels; it builds per-render window/layer snapshots before drawing cards, and prompt drawing is delegated to `naming.*`. The overview cursor is delegated to Hyprland's pointer manager: hardware cursors are used when available, otherwise `renderSoftwareCursorsFor()` draws the fallback at `RENDER_LAST_MOMENT`.
 
 ## Behavior Gotchas
@@ -45,6 +45,10 @@
 - The normal row only shows positive numeric workspaces; the global special row shows special workspaces that are active or have windows. Its custom order lasts until plugin unload.
 - Layout recalculation is cached by a signature of monitor geometry, visible workspace lists, zoom/camera, and selection state; call `invalidateLayout()` after direct mutations to those inputs.
 - Rendering happens on `RENDER_LAST_MOMENT` for the overview monitor; state/layout changes generally need `g_pHyprRenderer->damageMonitor(monitor)`.
+- Window drag/drop: `moveWindowUnitToWorkspace` and `moveFloatingWindowBy` handle moves. Pinned windows are only valid on their source card. `CWorkspacePreviewRenderer::buildDropLayout` is the single source for unit/default drop slots and ghost boxes; mouse dragging, keyboard carry slots, drop-anchor lookup, and drop guide rendering all consume it. Scrolling workspaces expose only the whole-workspace default slot and use Hyprland's native `moveToWorkspace` path.
+- Window drag edge-scroll: `COverviewPointerController::updateDragScrollFrame()` runs from `COverviewController`'s render-stage hook (frame-paced, dt-scaled) while a window is dragged; pointer inside the left/right edge band (`DRAG_SCROLL_*` constants) pans the row under the pointer via the layout controller and recomputes the drop target each frame.
+- Selection/reveal: use `CSelectionController::centerSelectedCard()`, `syncToActiveWorkspace()`, and `applySpecialNavigationResult()` instead of duplicating invalidate/recalc/`cardIndexByID`/center/animation sequences. Source monitor, card model, and pinned-window checks come from `CWorkspacePreviewRenderer::sourceMonitorForCard` / `buildCardModelFor` and `CHyprlandFacade::windowIsPinned`.
+- Preview refresh is frame-budgeted from monitor refresh rate (`previewRefreshFramesRemaining` / `previewRefreshSettledFrames`) inside the shared render stage; do not add wall-clock refresh timers.
 
 ## Style
 - CMake builds as C++26 and depends on `pkg-config` resolving `hyprland`.

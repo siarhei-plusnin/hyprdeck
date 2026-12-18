@@ -29,4 +29,10 @@ namespace hyprdeck {
 
     inline constexpr double ROW_SCROLL_SCALE = 16.0;
 
+    inline constexpr double DRAG_SCROLL_EDGE_RATIO      = 0.06;
+    inline constexpr double DRAG_SCROLL_EDGE_MIN        = 48.0;
+    inline constexpr double DRAG_SCROLL_EDGE_MAX        = 96.0;
+    inline constexpr double DRAG_SCROLL_SPEED_RATIO     = 1.1;
+    inline constexpr double DRAG_SCROLL_MAX_FRAME_TIME  = 0.05;
+
 } // namespace hyprdeck

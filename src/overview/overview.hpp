@@ -30,6 +30,7 @@ namespace hyprdeck {
         void                                          selectMonitor(const PHLMONITOR& monitor);
         void                                          cycleMonitor(int direction);
         void                                          damageHost() const;
+        void                                          requestPreviewRefresh(const PHLWORKSPACE& first = {}, const PHLWORKSPACE& second = {});
 
         SDispatchResult                               toggle(std::string args);
         SDispatchResult                               openOverview(std::string args);
@@ -44,6 +45,7 @@ namespace hyprdeck {
         void                           handleStateChanged();
         void                           handleMonitorRemoved(const PHLMONITOR& monitor);
         void                           finishClose(const PHLMONITOR& monitor);
+        std::vector<PHLWORKSPACE>      previewRefreshWorkspaces() const;
 
         SSessionState m_session;
     };

@@ -33,9 +33,14 @@ namespace hyprdeck {
 
         void                          damageMonitor(const PHLMONITOR& monitor) const;
         void                          scheduleAnimationFrame(const PHLMONITOR& monitor) const;
+        void                          unsuspendPreviewWindows(const std::vector<PHLWORKSPACE>& workspaces) const;
+        void                          sendPreviewFrameEvents(const std::vector<PHLWORKSPACE>& workspaces) const;
+        bool                          previewWorkspacesNeedRefresh(const std::vector<PHLWORKSPACE>& workspaces) const;
+        void                          restoreWindowSuspension() const;
         void                          renderSoftwareCursor(Render::CRenderContext& context, const PHLMONITOR& monitor) const;
         void                          revealCursorOnMotion(const PHLMONITOR& fallbackMonitor) const;
         void                          refreshPointerFocus() const;
+        bool                          windowIsPinned(const PHLWINDOW& window) const;
 
         Vector2D                      mouseCoords() const;
 
@@ -48,6 +53,10 @@ namespace hyprdeck {
         bool                          renameSpecialWorkspace(const PHLWORKSPACE& workspace, const std::string& address) const;
         void                          moveWorkspaceToMonitor(const PHLWORKSPACE& workspace, const PHLMONITOR& monitor) const;
         void                          focusMonitor(const PHLMONITOR& monitor) const;
+        bool                          moveWindowUnitToWorkspace(const PHLWINDOW& window, const PHLWORKSPACE& workspace) const;
+        bool                          placeWindowUnitInWorkspace(const PHLWINDOW& window, const PHLWORKSPACE& workspace, const PHLWINDOW& anchorWindow,
+                                                                 const Vector2D& anchorNormalized) const;
+        bool                          moveFloatingWindowBy(const PHLWINDOW& window, const Vector2D& delta) const;
 
         SKeyboardModifiers            keyboardModifiers() const;
         int                           keyboardRepeatRate() const;

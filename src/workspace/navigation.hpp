@@ -22,6 +22,7 @@ namespace hyprdeck {
         void                       closeWorkspaceWindows(const PHLWORKSPACE& workspace, const PHLMONITOR& monitor = nullptr);
         SWorkspaceNavigationResult createSimpleSpecialWorkspace(const PHLMONITOR& monitor);
         SWorkspaceNavigationResult createNamedSpecialWorkspace(const std::string& name, const PHLMONITOR& monitor);
+        PHLWORKSPACE              createSpecialWorkspace(const PHLMONITOR& monitor);
         SWorkspaceNavigationResult renameSpecialWorkspace(const PHLWORKSPACE& workspace, const std::string& name);
     };
 

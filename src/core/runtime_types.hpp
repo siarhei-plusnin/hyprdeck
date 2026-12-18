@@ -18,6 +18,13 @@ namespace hyprdeck {
         SPECIAL,
     };
 
+    enum class EDragMode {
+        NONE,
+        PAN,
+        WINDOW,
+        SPECIAL_CARD,
+    };
+
     enum class ESelectedRow {
         NORMAL,
         SPECIAL,
@@ -72,22 +79,63 @@ namespace hyprdeck {
     };
 
     struct SSessionState {
-        bool      active            = false;
-        bool      rendering         = false;
-        bool      closing           = false;
-        bool      zoomInitialized   = false;
-        MONITORID hostMonitorID     = MONITOR_INVALID;
-        MONITORID selectedMonitorID = MONITOR_INVALID;
-        double    zoom              = DEFAULT_ZOOM;
+        bool                                       active              = false;
+        bool                                       rendering           = false;
+        bool                                       closing             = false;
+        bool                                       zoomInitialized     = false;
+        MONITORID                                  hostMonitorID       = MONITOR_INVALID;
+        MONITORID                                  selectedMonitorID   = MONITOR_INVALID;
+        double                                     zoom                = DEFAULT_ZOOM;
+        int                                        previewRefreshFramesRemaining = 0;
+        int                                        previewRefreshSettledFrames    = 0;
+        std::vector<PHLWORKSPACEREF>               previewRefreshWorkspaces;
+    };
+
+    struct SWindowDropPlacement {
+        enum class EMode : uint8_t {
+            DEFAULT,
+            TILE,
+        };
+
+        EMode        mode = EMode::DEFAULT;
+        PHLWINDOWREF swapWindow;
+    };
+
+    struct SWindowDragState {
+        bool                 active            = false;
+        PHLWINDOWREF         window;
+        WORKSPACEID          sourceCardID      = WORKSPACE_INVALID;
+        bool                 sourceCardSpecial = false;
+        CBox                 sourceCardBox{};
+        CBox                 sourceUnitBox{};
+        Vector2D             pointerStart{};
+        Vector2D             pointerCurrent{};
+        bool                 pinned            = false;
+        bool                 floating          = false;
+        WORKSPACEID          targetCardID      = WORKSPACE_INVALID;
+        bool                 targetCardSpecial = false;
+        bool                 targetValid       = false;
+        bool                 targetSameCard    = false;
+        CBox                 dropGhostBox{};
+        SWindowDropPlacement placement;
+    };
+
+    struct SSpecialCardDragState {
+        bool        active   = false;
+        WORKSPACEID draggedID = WORKSPACE_INVALID;
+        WORKSPACEID targetID  = WORKSPACE_INVALID;
     };
 
     struct SInteractionState {
-        bool      dragging                = false;
-        double    dragStartCameraX        = 0.0;
-        double    dragStartSpecialCameraX = 0.0;
-        Vector2D  dragStart               = {};
-        EDragRow  dragRow                 = EDragRow::NONE;
-        MONITORID pressedMonitorID        = MONITOR_INVALID;
+        bool                dragging                = false;
+        EDragMode           dragMode                = EDragMode::NONE;
+        double              dragStartCameraX        = 0.0;
+        double              dragStartSpecialCameraX = 0.0;
+        Vector2D            dragStart               = {};
+        EDragRow            dragRow                 = EDragRow::NONE;
+        MONITORID           pressedMonitorID        = MONITOR_INVALID;
+        SWindowDragState    windowDrag;
+        SSpecialCardDragState specialDrag;
     };
 
     struct SLayoutState {

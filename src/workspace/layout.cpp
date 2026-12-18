@@ -629,10 +629,6 @@ lhs.normalWorkspaceIDs == rhs.normalWorkspaceIDs && lhs.normalWorkspaceKeys == r
         return position.y > (normalBottom + specialTop) / 2.0 ? EDragRow::SPECIAL : EDragRow::NORMAL;
     }
 
-    EDragRow CWorkspaceLayoutController::dragRowAt(const Vector2D& position) const {
-        return rowAt(position);
-    }
-
     double CWorkspaceLayoutController::clampRowCamera(const EDragRow row, const double value) const {
         switch (row) {
             case EDragRow::NORMAL: return clampCamera(value);

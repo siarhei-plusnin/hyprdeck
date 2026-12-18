@@ -19,7 +19,7 @@ namespace hyprdeck {
 
     namespace {
 
-        PHLWORKSPACE createSpecialWorkspace(const PHLMONITOR& monitor, const std::string& name = "") {
+        PHLWORKSPACE allocateSpecialWorkspace(const PHLMONITOR& monitor, const std::string& name = "") {
             std::string workspaceName;
             if (!name.empty())
                 workspaceName = "special:" + name;
@@ -70,7 +70,7 @@ namespace hyprdeck {
 
             auto workspace = activePlugin()->hyprland().workspaceByAddress("special:" + normalizedName);
             if (!workspace)
-                workspace = createSpecialWorkspace(monitor, normalizedName);
+                workspace = allocateSpecialWorkspace(monitor, normalizedName);
 
             if (!workspace || workspace->type() != Workspace::eWorkspaceType::SPECIAL)
                 return {};
@@ -256,7 +256,15 @@ namespace hyprdeck {
         if (activePlugin()->workspaceFilter().applied())
             return {};
 
-        return openSpecialWorkspace(createSpecialWorkspace(monitor), monitor);
+        return openSpecialWorkspace(allocateSpecialWorkspace(monitor), monitor);
+    }
+
+    PHLWORKSPACE CWorkspaceNavigator::createSpecialWorkspace(const PHLMONITOR& monitor) {
+        const auto workspace = allocateSpecialWorkspace(monitor);
+        if (workspace)
+            workspace->ready();
+
+        return workspace;
     }
 
 } // namespace hyprdeck

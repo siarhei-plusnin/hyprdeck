@@ -1,6 +1,7 @@
 #include "hyprland_facade.hpp"
 
 #include <desktop/state/FocusState.hpp>
+#include <desktop/state/GlobalWindowController.hpp>
 #include <desktop/state/ViewState.hpp>
 #include <desktop/history/WorkspaceHistoryTracker.hpp>
 #include <desktop/view/window/Window.hpp>
@@ -10,6 +11,10 @@
 #include <event/EventBus.hpp>
 #include <hyprutils/memory/UniquePtr.hpp>
 #include <ipc/s2/S2.hpp>
+#include <layout/LayoutManager.hpp>
+#include <layout/algorithm/Algorithm.hpp>
+#include <layout/space/Space.hpp>
+#include <layout/target/Target.hpp>
 #include <managers/SeatManager.hpp>
 #include <managers/eventLoop/EventLoopManager.hpp>
 #include <managers/eventLoop/EventLoopTimer.hpp>
@@ -23,6 +28,9 @@
 #include <state/workspace/LifecyclePolicyAdapter.hpp>
 #include <workspace/HLWorkspace.hpp>
 
+#include <algorithm>
+#include <cmath>
+
 using Hyprutils::Memory::makeUnique;
 
 namespace hyprdeck {
@@ -31,6 +39,10 @@ namespace hyprdeck {
         const std::vector<PHLWINDOW>& emptyWindows() {
             static const std::vector<PHLWINDOW> EMPTY;
             return EMPTY;
+        }
+
+        bool workspaceInList(const PHLWORKSPACE& workspace, const std::vector<PHLWORKSPACE>& workspaces) {
+            return workspace && std::ranges::any_of(workspaces, [&workspace](const auto& candidate) { return candidate == workspace; });
         }
 
         void applyModifiers(SKeyboardModifiers& modifiers, const Input::ModifierMask activeModifiers) {
@@ -84,6 +96,63 @@ namespace hyprdeck {
             monitor->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_ANIMATION);
     }
 
+    void CHyprlandFacade::unsuspendPreviewWindows(const std::vector<PHLWORKSPACE>& workspaces) const {
+        for (const auto& window : windows()) {
+            if (window && window->mapped() && !window->isHidden() && workspaceInList(window->m_workspace, workspaces))
+                window->setSuspended(false);
+        }
+    }
+
+    void CHyprlandFacade::sendPreviewFrameEvents(const std::vector<PHLWORKSPACE>& workspaces) const {
+        if (!g_pHyprRenderer)
+            return;
+
+        const auto now = Time::steadyNow();
+        for (const auto& workspace : workspaces) {
+            if (!workspace)
+                continue;
+            if (const auto monitor = workspace->m_monitor.lock())
+                g_pHyprRenderer->sendFrameEventsToWorkspace(monitor, workspace, now);
+        }
+    }
+
+    bool CHyprlandFacade::previewWorkspacesNeedRefresh(const std::vector<PHLWORKSPACE>& workspaces) const {
+        for (const auto& window : windows()) {
+            if (!window || !window->mapped() || window->isHidden() || !workspaceInList(window->m_workspace, workspaces))
+                continue;
+
+            const auto box = window->layoutBox();
+            if (box.w <= 0.5 || box.h <= 0.5)
+                continue;
+
+            const auto surface = window->wlSurface() ? window->wlSurface()->resource() : nullptr;
+            if (!surface || !surface->m_current.texture)
+                continue;
+
+            Vector2D logicalSize = surface->m_current.size;
+            if (logicalSize.x <= 0.5 || logicalSize.y <= 0.5) {
+                logicalSize = surface->m_current.bufferSize;
+                if (surface->m_current.transform % 2 == 1)
+                    std::swap(logicalSize.x, logicalSize.y);
+                logicalSize = logicalSize / std::max(1, surface->m_current.scale);
+            }
+            if (logicalSize.x <= 0.5 || logicalSize.y <= 0.5)
+                continue;
+
+            const double layoutAspect  = box.w / box.h;
+            const double surfaceAspect = logicalSize.x / logicalSize.y;
+            if (std::abs(layoutAspect - surfaceAspect) > std::max(layoutAspect, surfaceAspect) * 0.02)
+                return true;
+        }
+
+        return false;
+    }
+
+    void CHyprlandFacade::restoreWindowSuspension() const {
+        if (Desktop::globalWindowController())
+            Desktop::globalWindowController()->updateSuspendedStates();
+    }
+
     void CHyprlandFacade::renderSoftwareCursor(Render::CRenderContext& context, const PHLMONITOR& monitor) const {
         if (!Pointer::mgr() || !monitor || !g_pHyprRenderer || !g_pHyprRenderer->shouldRenderCursor())
             return;
@@ -119,6 +188,10 @@ namespace hyprdeck {
     void CHyprlandFacade::refreshPointerFocus() const {
         if (g_pInputManager)
             g_pInputManager->simulateMouseMovement();
+    }
+
+    bool CHyprlandFacade::windowIsPinned(const PHLWINDOW& window) const {
+        return window && static_cast<bool>(window->m_state & Desktop::View::WINDOW_STATE_PINNED);
     }
 
     Vector2D CHyprlandFacade::mouseCoords() const {
@@ -198,6 +271,91 @@ namespace hyprdeck {
     void CHyprlandFacade::focusMonitor(const PHLMONITOR& monitor) const {
         if (monitor)
             static_cast<void>(Config::Actions::focusMonitor(monitor));
+    }
+
+
+    bool CHyprlandFacade::moveWindowUnitToWorkspace(const PHLWINDOW& window, const PHLWORKSPACE& workspace) const {
+        if (!window || !workspace || windowIsPinned(window) || window->m_workspace == workspace)
+            return false;
+
+        if (!Config::Actions::moveToWorkspace(workspace, true, window).has_value())
+            return false;
+
+        if (const auto monitor = workspace->m_monitor.lock()) {
+            if (monitor->m_activeWorkspace == workspace || monitor->m_activeSpecialWorkspace == workspace)
+                static_cast<void>(Config::Actions::focus(window));
+            if (g_layoutManager)
+                g_layoutManager->recalculateMonitor(monitor, Layout::CLayoutManager::RECALCULATE_MONITOR_REASON_UNKNOWN);
+        }
+        return true;
+    }
+
+    bool CHyprlandFacade::placeWindowUnitInWorkspace(const PHLWINDOW& window, const PHLWORKSPACE& workspace, const PHLWINDOW& anchorWindow,
+                                                     const Vector2D& anchorNormalized) const {
+        if (!window || !workspace || windowIsPinned(window))
+            return false;
+
+        const bool sameWorkspace = window->m_workspace == workspace;
+        if (!sameWorkspace && !moveWindowUnitToWorkspace(window, workspace))
+            return false;
+
+        const auto target = window->layoutTarget();
+        const auto space  = workspace->space();
+        if (!target || !space)
+            return false;
+
+        if (window->isFloating() || target->floating())
+            return true;
+
+        const auto algorithm = space->algorithm();
+        if (!algorithm)
+            return true;
+
+        const auto& tiled = algorithm->tiledAlgo();
+        if (!tiled)
+            return true;
+
+        const auto anchorTarget = anchorWindow ? anchorWindow->layoutTarget() : nullptr;
+        if (anchorTarget && anchorTarget->space() == space && anchorTarget == target)
+            return true;
+
+        const Vector2D normalized{std::clamp(anchorNormalized.x, 0.0, 1.0), std::clamp(anchorNormalized.y, 0.0, 1.0)};
+        const auto     monitor = workspace->m_monitor.lock();
+
+        space->remove(target);
+
+        CBox anchorBox;
+        if (anchorTarget && anchorTarget->space() == space) {
+            const auto box = anchorTarget->position();
+            if (box.w > 0.5 && box.h > 0.5)
+                anchorBox = box;
+        }
+
+        if (anchorBox.w <= 0.5 || anchorBox.h <= 0.5)
+            anchorBox = space->workArea();
+
+        const Vector2D focalPoint{anchorBox.x + (anchorBox.w * normalized.x), anchorBox.y + (anchorBox.h * normalized.y)};
+        space->move(target, focalPoint);
+
+        if (monitor && g_layoutManager)
+            g_layoutManager->recalculateMonitor(monitor, Layout::CLayoutManager::RECALCULATE_MONITOR_REASON_UNKNOWN);
+
+        if (!sameWorkspace && monitor && (monitor->m_activeWorkspace == workspace || monitor->m_activeSpecialWorkspace == workspace))
+            static_cast<void>(Config::Actions::focus(window));
+
+        return true;
+    }
+
+    bool CHyprlandFacade::moveFloatingWindowBy(const PHLWINDOW& window, const Vector2D& delta) const {
+        if (!window || !g_layoutManager)
+            return false;
+
+        const auto target = window->layoutTarget();
+        if (!target || !target->floating())
+            return false;
+
+        g_layoutManager->moveTarget(delta, target);
+        return true;
     }
 
     SKeyboardModifiers CHyprlandFacade::keyboardModifiers() const {

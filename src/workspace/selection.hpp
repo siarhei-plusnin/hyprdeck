@@ -27,10 +27,21 @@ namespace hyprdeck {
         void                  setActiveSelection(WORKSPACEID activeNormalID, WORKSPACEID activeSpecialID);
         void                  ensureSelection(const PHLMONITOR& monitor);
         bool                  applyNavigationResult(const SWorkspaceNavigationResult& result);
+        bool                  applySpecialNavigationResult(const SWorkspaceNavigationResult& result, const PHLMONITOR& monitor, bool centerSpecial);
+        void                  syncToActiveWorkspace(const PHLMONITOR& monitor);
+        void                  centerSelectedCard();
+        void                  revealSpecialSelection(WORKSPACEID id);
 
         const SWorkspaceCard* selectedSpecialCard() const;
         const SWorkspaceCard* selectedNormalCard() const;
         std::string           selectedSpecialWorkspaceLabel() const;
+
+        bool                  canDropWindowOnCard(const SWorkspaceCard& card, const PHLWINDOW& window, WORKSPACEID sourceCardID, bool sourceSpecial) const;
+        bool                  dropWindowOnCard(const SWorkspaceCard& card, const PHLWINDOW& window, WORKSPACEID sourceCardID, bool sourceSpecial, const PHLMONITOR& monitor,
+                                               const Vector2D* dropPos = nullptr, const Vector2D* dragDeltaRender = nullptr, const CBox* sourceUnitBox = nullptr,
+                                               const SWindowDropPlacement* placement = nullptr);
+        PHLWORKSPACE          dropWindowOnNewSpecial(const PHLWINDOW& window, const PHLMONITOR& monitor, const Vector2D* dropPos = nullptr);
+        bool                  dropWindowAtPosition(const SWindowDragState& drag, const PHLMONITOR& monitor, const Vector2D& position);
         void                  selectWorkspaceAt(const Vector2D& position, const PHLMONITOR& monitor);
         void                  selectRow(ESelectedRow row, const PHLMONITOR& monitor);
         void                  toggleSelection(const PHLMONITOR& monitor);
@@ -43,6 +54,7 @@ namespace hyprdeck {
         void                  jumpSelection(int direction, const PHLMONITOR& monitor);
 
       private:
+        PHLWORKSPACE    moveWindowToNewSpecial(const PHLWINDOW& window, const PHLMONITOR& monitor);
         void            commitWorkspaceSelection(const PHLMONITOR& monitor) const;
 
         SSelectionState m_state;

@@ -17,7 +17,7 @@ namespace hyprdeck {
     namespace {
 
         bool windowReadyForFilter(const PHLWINDOW& window) {
-            if (!window || !window->mapped() || window->isHidden() || static_cast<bool>(window->m_state & Desktop::View::WINDOW_STATE_PINNED))
+            if (!window || !window->mapped() || window->isHidden() || activePlugin()->hyprland().windowIsPinned(window))
                 return false;
 
             return true;

@@ -15,9 +15,21 @@
 #include <render/Renderer.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace hyprdeck {
     namespace {
+
+        // Hidden-workspace clients need frame callbacks to commit resized previews. Keep refreshing
+        // affected workspaces briefly: stop after geometry has matched for the settle period, or at
+        // the budget cap even if a client never matches its layout box.
+        constexpr double PREVIEW_REFRESH_BUDGET_MS = 800.0;
+        constexpr double PREVIEW_REFRESH_SETTLE_MS = 350.0;
+
+        int framesForDuration(const PHLMONITOR& monitor, const double milliseconds) {
+            const double refreshRate = monitor && monitor->m_refreshRate > 0.0F ? monitor->m_refreshRate : 60.0;
+            return std::max(1, static_cast<int>(std::lround((refreshRate * milliseconds) / 1000.0)));
+        }
 
         void resetInteractionState() {
             activePlugin()->overviewPointer().resetState();
@@ -75,15 +87,61 @@ namespace hyprdeck {
         activePlugin()->hyprland().damageMonitor(hostMonitor());
     }
 
+    std::vector<PHLWORKSPACE> COverviewController::previewRefreshWorkspaces() const {
+        std::vector<PHLWORKSPACE> workspaces;
+        workspaces.reserve(m_session.previewRefreshWorkspaces.size());
+        for (const auto& workspace : m_session.previewRefreshWorkspaces) {
+            if (const auto locked = workspace.lock())
+                workspaces.push_back(locked);
+        }
+        return workspaces;
+    }
+
+    void COverviewController::requestPreviewRefresh(const PHLWORKSPACE& first, const PHLWORKSPACE& second) {
+        if (!m_session.rendering)
+            return;
+
+        auto& refreshWorkspaces = m_session.previewRefreshWorkspaces;
+        if (m_session.previewRefreshFramesRemaining <= 0)
+            refreshWorkspaces.clear();
+        else
+            std::erase_if(refreshWorkspaces, [](const auto& workspace) { return workspace.expired(); });
+        const auto addWorkspace = [&](const PHLWORKSPACE& workspace) {
+            if (!workspace)
+                return;
+            if (std::ranges::any_of(refreshWorkspaces, [&](const auto& existing) { return existing.lock() == workspace; }))
+                return;
+            refreshWorkspaces.emplace_back(workspace);
+        };
+        addWorkspace(first);
+        addWorkspace(second);
+
+        auto&      hyprland   = activePlugin()->hyprland();
+        const auto workspaces = previewRefreshWorkspaces();
+        hyprland.unsuspendPreviewWindows(workspaces);
+        hyprland.sendPreviewFrameEvents(workspaces);
+        m_session.previewRefreshSettledFrames   = 0;
+        m_session.previewRefreshFramesRemaining = framesForDuration(hostMonitor(), PREVIEW_REFRESH_BUDGET_MS);
+
+        if (const auto host = hostMonitor()) {
+            hyprland.damageMonitor(host);
+            hyprland.scheduleAnimationFrame(host);
+        }
+    }
+
     void COverviewController::finishClose(const PHLMONITOR& monitor) {
-        m_session.active            = false;
-        m_session.rendering         = false;
-        m_session.closing           = false;
-        m_session.hostMonitorID     = MONITOR_INVALID;
-        m_session.selectedMonitorID = MONITOR_INVALID;
+        m_session.active                        = false;
+        m_session.rendering                     = false;
+        m_session.closing                       = false;
+        m_session.hostMonitorID                 = MONITOR_INVALID;
+        m_session.selectedMonitorID             = MONITOR_INVALID;
+        m_session.previewRefreshFramesRemaining = 0;
+        m_session.previewRefreshSettledFrames   = 0;
+        m_session.previewRefreshWorkspaces.clear();
         activePlugin()->layout().clearCards();
         activePlugin()->layout().invalidate();
         resetSelectionState();
+        activePlugin()->hyprland().restoreWindowSuspension();
 
         if (monitor)
             activePlugin()->hyprland().damageMonitor(monitor);
@@ -175,11 +233,7 @@ namespace hyprdeck {
         activePlugin()->layout().invalidate();
         activePlugin()->layout().recalculateCards(monitor);
 
-        if (activePlugin()->selection().selectedRow() == ESelectedRow::SPECIAL)
-            activePlugin()->layout().centerSpecialCard(
-                activePlugin()->workspaces().cardIndexByID(activePlugin()->layout().specialCards(), activePlugin()->selection().selectedSpecialID()));
-        else
-            activePlugin()->layout().centerNormalCard(activePlugin()->workspaces().cardIndexByID(activePlugin()->layout().cards(), activePlugin()->selection().selectedNormalID()));
+        activePlugin()->selection().centerSelectedCard();
 
         damageHost();
     }
@@ -250,6 +304,7 @@ namespace hyprdeck {
         }
 
         activePlugin()->animations().update(renderMonitor);
+        const bool dragScrolling = activePlugin()->overviewPointer().updateDragScrollFrame();
         activePlugin()->renderer().renderOverview(renderMonitor);
         if (m_session.active)
             activePlugin()->hyprland().renderSoftwareCursor(event.context->get(), renderMonitor);
@@ -259,8 +314,26 @@ namespace hyprdeck {
             return;
         }
 
-        const auto mode = activePlugin()->inputRouter().activeInputMode();
-        if (activePlugin()->animations().active()) {
+        const auto mode            = activePlugin()->inputRouter().activeInputMode();
+        const bool refreshPreviews = m_session.previewRefreshFramesRemaining > 0;
+        if (activePlugin()->animations().active() || refreshPreviews || dragScrolling) {
+            if (refreshPreviews) {
+                --m_session.previewRefreshFramesRemaining;
+                const auto workspaces = previewRefreshWorkspaces();
+                auto&      hyprland   = activePlugin()->hyprland();
+                hyprland.sendPreviewFrameEvents(workspaces);
+                bool refreshDone = m_session.previewRefreshFramesRemaining <= 0;
+                if (hyprland.previewWorkspacesNeedRefresh(workspaces)) {
+                    m_session.previewRefreshSettledFrames = 0;
+                } else if (++m_session.previewRefreshSettledFrames >= framesForDuration(renderMonitor, PREVIEW_REFRESH_SETTLE_MS)) {
+                    refreshDone = true;
+                }
+                if (refreshDone) {
+                    m_session.previewRefreshFramesRemaining = 0;
+                    m_session.previewRefreshSettledFrames   = 0;
+                    m_session.previewRefreshWorkspaces.clear();
+                }
+            }
             activePlugin()->hyprland().damageMonitor(renderMonitor);
             activePlugin()->hyprland().scheduleAnimationFrame(renderMonitor);
         } else if (mode == EInputMode::NAMING || mode == EInputMode::FILTER || mode == EInputMode::SHORTCUTS)
@@ -297,7 +370,6 @@ namespace hyprdeck {
         return 0;
     }
 
-
     int COverviewController::luaOpen(lua_State*) {
         openOverview("");
         return 0;
@@ -307,4 +379,5 @@ namespace hyprdeck {
         closeOverview("");
         return 0;
     }
+
 } // namespace hyprdeck
