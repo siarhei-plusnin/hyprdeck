@@ -277,9 +277,34 @@ namespace hyprdeck {
         return SDispatchResult{.passEvent = false, .success = true};
     }
 
+    SDispatchResult COverviewController::openOverview(std::string) {
+        const auto requestedMonitor = activePlugin()->hyprland().activeMonitor();
+        if (requestedMonitor && !(m_session.active && m_session.hostMonitorID == requestedMonitor->m_id))
+            openOn(requestedMonitor);
+
+        return SDispatchResult{.passEvent = false, .success = true};
+    }
+
+    SDispatchResult COverviewController::closeOverview(std::string) {
+        if (m_session.rendering && !m_session.closing)
+            close();
+
+        return SDispatchResult{.passEvent = false, .success = true};
+    }
+
     int COverviewController::luaToggle(lua_State*) {
         toggle("");
         return 0;
     }
 
+
+    int COverviewController::luaOpen(lua_State*) {
+        openOverview("");
+        return 0;
+    }
+
+    int COverviewController::luaClose(lua_State*) {
+        closeOverview("");
+        return 0;
+    }
 } // namespace hyprdeck

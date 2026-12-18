@@ -34,6 +34,20 @@ namespace hyprdeck {
             return g_plugin->toggle(std::move(args));
         }
 
+        SDispatchResult dispatchOpen(std::string args) {
+            if (!g_plugin)
+                return SDispatchResult{.passEvent = false, .success = false};
+
+            return g_plugin->open(std::move(args));
+        }
+
+        SDispatchResult dispatchClose(std::string args) {
+            if (!g_plugin)
+                return SDispatchResult{.passEvent = false, .success = false};
+
+            return g_plugin->close(std::move(args));
+        }
+
         SDispatchResult dispatchFocusSpecial(std::string args) {
             if (!g_plugin)
                 return SDispatchResult{.passEvent = false, .success = false};
@@ -55,6 +69,20 @@ namespace hyprdeck {
                 return 0;
 
             return g_plugin->luaToggle(state);
+        }
+
+        int luaDispatchOpen(lua_State* state) {
+            if (!g_plugin)
+                return 0;
+
+            return g_plugin->luaOpen(state);
+        }
+
+        int luaDispatchClose(lua_State* state) {
+            if (!g_plugin)
+                return 0;
+
+            return g_plugin->luaClose(state);
         }
 
         int luaDispatchFocusSpecial(lua_State* state) {
@@ -102,8 +130,12 @@ namespace hyprdeck {
         registerConfig();
 
         HyprlandAPI::addDispatcherV2(m_handle, "hyprdeck:toggle", dispatchToggle);
+        HyprlandAPI::addDispatcherV2(m_handle, "hyprdeck:open", dispatchOpen);
+        HyprlandAPI::addDispatcherV2(m_handle, "hyprdeck:close", dispatchClose);
         HyprlandAPI::addDispatcherV2(m_handle, "hyprdeck:focus_special", dispatchFocusSpecial);
         HyprlandAPI::addLuaFunction(m_handle, "hyprdeck", "toggle", luaDispatchToggle);
+        HyprlandAPI::addLuaFunction(m_handle, "hyprdeck", "open", luaDispatchOpen);
+        HyprlandAPI::addLuaFunction(m_handle, "hyprdeck", "close", luaDispatchClose);
         HyprlandAPI::addLuaFunction(m_handle, "hyprdeck", "focus_special", luaDispatchFocusSpecial);
         m_hooks.registerHooks(m_overview.onRenderStage, m_inputRouter.onMouseMove, m_inputRouter.onMouseButton, m_inputRouter.onMouseAxis, m_inputRouter.onKeyboard,
                               m_overview.onStateChanged, m_overview.onMonitorRemoved);
@@ -124,12 +156,22 @@ namespace hyprdeck {
 
         if (m_handle) {
             HyprlandAPI::removeDispatcher(m_handle, "hyprdeck:toggle");
+            HyprlandAPI::removeDispatcher(m_handle, "hyprdeck:open");
+            HyprlandAPI::removeDispatcher(m_handle, "hyprdeck:close");
             HyprlandAPI::removeDispatcher(m_handle, "hyprdeck:focus_special");
         }
     }
 
     SDispatchResult CHyprdeckPlugin::toggle(std::string args) {
         return m_overview.toggle(std::move(args));
+    }
+
+    SDispatchResult CHyprdeckPlugin::open(std::string args) {
+        return m_overview.openOverview(std::move(args));
+    }
+
+    SDispatchResult CHyprdeckPlugin::close(std::string args) {
+        return m_overview.closeOverview(std::move(args));
     }
 
     SDispatchResult CHyprdeckPlugin::focusSpecial(std::string args) {
@@ -139,6 +181,14 @@ namespace hyprdeck {
 
     int CHyprdeckPlugin::luaToggle(lua_State* state) {
         return m_overview.luaToggle(state);
+    }
+
+    int CHyprdeckPlugin::luaOpen(lua_State* state) {
+        return m_overview.luaOpen(state);
+    }
+
+    int CHyprdeckPlugin::luaClose(lua_State* state) {
+        return m_overview.luaClose(state);
     }
 
     int CHyprdeckPlugin::luaFocusSpecial(lua_State* state) {

@@ -26,8 +26,11 @@ if hl.plugin.hyprdeck then
     })
 
     hl.bind("SUPER + TAB", hl.plugin.hyprdeck.toggle)
+    hl.bind("SUPER + SHIFT + TAB", hl.plugin.hyprdeck.close)
 end
 ```
+
+In addition to `hl.plugin.hyprdeck.toggle`, the overview exposes `hl.plugin.hyprdeck.open` and `hl.plugin.hyprdeck.close`. The same actions are available as the `hyprdeck:toggle`, `hyprdeck:open`, and `hyprdeck:close` dispatchers.
 
 `shortcuts_footer` accepts `full`, `hint`, or `none`.
 

@@ -41,8 +41,12 @@ namespace hyprdeck {
         void                         shutdown();
 
         SDispatchResult              toggle(std::string args);
+        SDispatchResult              open(std::string args);
+        SDispatchResult              close(std::string args);
         SDispatchResult              focusSpecial(std::string args);
         int                          luaToggle(lua_State* state);
+        int                          luaOpen(lua_State* state);
+        int                          luaClose(lua_State* state);
         int                          luaFocusSpecial(lua_State* state);
 
         COverviewController&         overview();

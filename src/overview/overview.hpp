@@ -32,14 +32,18 @@ namespace hyprdeck {
         void                                          damageHost() const;
 
         SDispatchResult                               toggle(std::string args);
+        SDispatchResult                               openOverview(std::string args);
+        SDispatchResult                               closeOverview(std::string args);
         int                                           luaToggle(lua_State* state);
+        int                                           luaOpen(lua_State* state);
+        int                                           luaClose(lua_State* state);
 
       private:
         void          openOn(const PHLMONITOR& monitor);
-        void          handleRenderStage(const Event::SRenderStageEvent& event);
-        void          handleStateChanged();
-        void          handleMonitorRemoved(const PHLMONITOR& monitor);
-        void          finishClose(const PHLMONITOR& monitor);
+        void                           handleRenderStage(const Event::SRenderStageEvent& event);
+        void                           handleStateChanged();
+        void                           handleMonitorRemoved(const PHLMONITOR& monitor);
+        void                           finishClose(const PHLMONITOR& monitor);
 
         SSessionState m_session;
     };
